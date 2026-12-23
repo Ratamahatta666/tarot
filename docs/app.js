@@ -589,6 +589,19 @@ const SPREADS = {
       'Ulož si výklad do deníku a za rok, o příštích narozeninách, se k němu vrať. Bude to hezké čtení.',
     ],
     story: [['Odnáším si', 0], ['nechávám', 1], ['dostávám', 2], ['čeká mě', 3], ['pomůže mi', 4], ['rok bude o', 5]] },
+  create: { group: 3, name: 'Výklad pro tvořivost', emoji: '🎨', level: 'mírně pokročilé', desc: 'Když chceš tvořit a nevíš jak začít, nebo ses zasekla. Pro psaní, malování, ruční práce i nové nápady.',
+    ask: 'Například: Jak rozhýbat své psaní? Co chci vytvořit?',
+    hint: 'Tvořivost není jen umění – patří sem i vaření, zahrada, zařizování bytu nebo nový nápad v práci. V otázce pojmenuj, čemu se chceš věnovat.',
+    pos: [['Co chce na svět', 'Co v tobě čeká na vyjádření, do čeho se ti chce', 'Chce na svět'], ['Co mě blokuje', 'Co ti brání začít nebo pokračovat', 'Blokuje'], ['Kde vzít inspiraci', 'Odkud přijde nápad a chuť', 'Inspirace'], ['První krok', 'Co malého můžeš udělat hned'], ['Co může vzniknout', 'K čemu to může dojít, když vytrváš', 'Vznikne']],
+    layout: { cols: 3, at: [[2, 1], [1, 1], [3, 1], [1, 2], [3, 2]] },
+    creative: true,
+    guide: [
+      '<b>1. Začni nahoře uprostřed:</b> {0} ukazuje, co v tobě chce na svět. Nehledej v tom hned konkrétní dílo – spíš náladu a téma.',
+      '<b>2. Blok a inspirace (karty po stranách):</b> vlevo tě brzdí {1}, vpravo ti inspiraci nabízí {2}. Inspirace bývá lékem přesně na ten blok.',
+      '<b>3. Dolní řada je cesta:</b> první krok – {3} – vede k tomu, co může vzniknout: {4}. Krok má být malý; stačí čtvrt hodiny.',
+      'Zapiš si první krok do poznámek a udělej ho ještě dnes nebo zítra. Za pár týdnů se k výkladu vrať a dopiš, co vzniklo.',
+    ],
+    story: [['Chce ven', 0], ['brzdí', 1], ['inspiruje', 2], ['první krok', 3], ['vznikne', 4]] },
   chakra: { group: 3, name: 'Sedm čaker', emoji: '🌈', level: 'pokročilejší', desc: 'Sedm karet pro sedm středů energie v těle, od kořene po temeno hlavy.',
     ask: 'Otázku můžeš vynechat, nebo napiš: Kde mi teď energie proudí a kde vázne?',
     hint: 'Čakry jsou podle indické tradice středy energie v těle, každá má svoje téma a barvu. Výklad není zdravotní diagnóza; se zdravotními potížemi jdi k lékaři.',
@@ -762,6 +775,13 @@ function readTips() {
     else if (c.suit === f) tips.push(`<b>${p}: ${esc(suitName(c.suit).toLowerCase())}</b> – tahle barva sem patří, oblast je „ve svém živlu“. Čti kartu přímo.`);
     else tips.push(`<b>${p}: ${esc(suitName(c.suit).toLowerCase())}</b> – do této oblasti teď vstupuje: ${suitOf(c.suit).theme}.`);
   });
+  if (sp.creative) {
+    const w = cs.filter(c => c.suit === 'w').length, c3 = cs.find(c => c.id === 'm03'), sw = cs[1];
+    if (w >= 2) tips.push(`<b>${w}× ${esc(suitName('w').toLowerCase())}</b> – barva ohně a tvoření. Chuť a energie tu jsou, stačí jim dát směr.`);
+    else if (!w) tips.push(`<b>Žádné ${esc(suitName('w').toLowerCase())}</b> – oheň tvoření teď nehoří sám od sebe. Nečekej na náladu a začni malým krokem; chuť přijde při práci.`);
+    if (c3) tips.push(`<b>${esc(cardName(c3))}</b> je karta tvořivosti a hojnosti – ve výkladu pro tvořivost je to velmi dobré znamení.`);
+    if (sw.suit === 's') tips.push('<b>Blok je v hlavě</b> (u „Co mě blokuje“ vyšly meče) – brzdí tě hlavně myšlenky: pochybnosti, srovnávání nebo vnitřní kritik.');
+  }
   if (sp.begin) {
     const go = cs.filter(c => c.id === 'm00' || c.id === 'm01' || (!c.major && (c.num === 1 || c.num === 11))), end = cs.filter(c => c.id === 'm21' || (!c.major && c.num === 10));
     if (go.length) tips.push(`<b>Karty začátku</b> (${go.map(c => esc(cardName(c))).join(', ')}) – esa, páže, Blázen a Mág potvrzují, že je na nový začátek správný čas.`);
