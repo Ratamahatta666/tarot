@@ -665,7 +665,7 @@ const SPREADS = {
     story: [['Stojím u', 0], ['opírám se o', 1], ['brzdí mě', 2], ['nabízí se', 3], ['rada', 4]] },
   elem: { group: 3, name: 'Čtyři živly', emoji: '🔥', level: 'pro začátek', elements: true, desc: 'Oheň, voda, vzduch a země: kde jsi teď v rovnováze a který živel si říká o pozornost.',
     ask: 'Otázku můžeš vynechat, nebo napiš: Jak jsem na tom se svou energií, city, myšlenkami a tělem?',
-    hint: 'Čtyři živly jsou základ tarotu – každá barva karet patří k jednomu: hole k ohni, poháry k vodě, meče ke vzduchu a pentakly k zemi. Tenhle výklad se hodí, když se chceš zastavit a podívat se, jak se máš jako celek. Není to zdravotní diagnóza.',
+    hint: 'Čtyři živly jsou základ tarotu – každá barva karet patří k jednomu: hole k ohni, poháry k vodě, meče ke vzduchu a pentakly k zemi. Tenhle výklad se hodí, když se chceš zastavit a podívat se, jak se máš jako celek. Můžeš se ale zeptat i na jednu konkrétní věc – karty pak ukážou, co k ní chceš (oheň), co cítíš (voda), co si o ní myslíš (vzduch) a co pro ni opravdu děláš (země). Není to zdravotní diagnóza.',
     pos: [
       ['Oheň', 'Tvoje energie a chuť do života – co tě teď zapaluje', 'Oheň', '#ff7a59'],
       ['Voda', 'Tvoje city a vztahy – co prožíváš v srdci', 'Voda', '#5ab4ff'],
@@ -842,6 +842,11 @@ function readTips() {
   if (sp.elements) {
     const weak = pos.map((p, i) => R.cards[i].rev ? esc(p[0].toLowerCase()) : '').filter(Boolean);
     if (weak.length && weak.length < n) tips.push(`<b>Kde to teď vázne:</b> ${weak.join(', ')} – tady vyšla obrácená karta. ${weak.length > 1 ? 'Tyhle živly si říkají' : 'Tenhle živel si říká'} o víc pozornosti.`);
+    // Která barva (živel) je ve výkladu silná a která úplně chybí.
+    const cnt = su => cs.filter(c => c.suit === su.id).length, none = SUITS.filter(su => !cnt(su)), nm = su => `${esc(suitName(su.id).toLowerCase())} (${su.element})`;
+    SUITS.forEach(su => { const k = cnt(su); if (k >= 2) tips.push(`<b>${k}× ${esc(suitName(su.id).toLowerCase())}</b> – silný je teď u tebe živel <b>${su.element}</b> ${su.emoji}. Točí se kolem něj hodně věcí: ${su.theme}.`); });
+    if (!none.length) tips.push('<b>Vyšly všechny čtyři barvy</b> – žádný živel ti teď nechybí. Stačí je sladit, aby táhly stejným směrem.');
+    else if (none.length < 3) tips.push(`<b>Mezi kartami chybí ${none.map(nm).join(' a ')}</b> – ${none.length > 1 ? 'tyhle živly teď nejsou slyšet. Zkus si říct, jestli je nezanedbáváš' : 'tenhle živel teď není slyšet. Zkus si říct, jestli ho nezanedbáváš'}: ${none.map(su => su.theme).join('; ')}.`);
   }
   if (sp.work) {
     // Práce a peníze: co která barva znamená právě tady – zmíní se jen ta, která převažuje, nebo úplně chybí.
@@ -868,7 +873,7 @@ function readTips() {
     if (mm.length && mm.length <= 5) tips.push(`Měsíce s velkou arkánou (${mm.join(', ')}) si v kalendáři označ – tam se bude dít něco podstatného.`);
   }
   const need = n <= 3 ? 2 : Math.max(3, Math.ceil(n * .4));
-  SUITS.forEach(su => { const k = cs.filter(c => c.suit === su.id).length; if (k >= need && !sp.work) tips.push(`<b>Převažují ${esc(suitName(su.id).toLowerCase())}</b> (${k}×, ${su.element}) – výklad se točí hlavně kolem: ${su.theme}.`); });
+  SUITS.forEach(su => { const k = cs.filter(c => c.suit === su.id).length; if (k >= need && !sp.work && !sp.elements) tips.push(`<b>Převažují ${esc(suitName(su.id).toLowerCase())}</b> (${k}×, ${su.element}) – výklad se točí hlavně kolem: ${su.theme}.`); });
   if (n >= 7) {
     const none = SUITS.filter(su => !cs.some(c => c.suit === su.id));
     if (none.length && none.length < 3) tips.push(`<b>Úplně chybí ${none.map(su => esc(suitName(su.id).toLowerCase())).join(' a ')}</b> – i to je zpráva. Tohle téma teď buď nehraje roli, nebo mu nevěnuješ pozornost: ${none.map(su => su.theme).join('; ')}.`);
