@@ -419,7 +419,7 @@ function quizFinish() {
 //   hidden – nenabízí se ve výběru (karta dne);  lean – první karta ukáže příklon ano/ne;  months, days – viz výklad na rok a na týden
 //   opts   – pojmenovatelné možnosti ({A}, {B} v názvech pozic a v návodu), groups – skupiny pozic k porovnání;
 //   fit    – barva, která k pozici „patří“;  moon – ukáže nejbližší novoluní/úplněk;  bday, begin – drobné doplňky v nápovědě
-//   work   – postřehy k barvám ve výkladu Práce a peníze
+//   work   – postřehy k barvám ve výkladu Práce a peníze;  elements – u čtyř živlů řekne, který živel vázne (obrácená karta)
 // Klíč (one, ppf…) se ukládá do deníku – už použitý klíč nikdy neměň ani nemaž.
 const SPREADS = {
   one: { group: 0, name: 'Jedna karta', emoji: '☝️', level: 'pro začátek', desc: 'Rychlá odpověď nebo rada. Ideální pro začátek.',
@@ -649,6 +649,25 @@ const SPREADS = {
       '⚠️ <b>Karty nejsou finanční ani právní poradce.</b> O půjčce, investici, smlouvě nebo výpovědi se poraď s odborníkem a rozhodni se podle čísel a faktů.',
     ],
     story: [['Stojím u', 0], ['opírám se o', 1], ['brzdí mě', 2], ['nabízí se', 3], ['rada', 4]] },
+  elem: { group: 3, name: 'Čtyři živly', emoji: '🔥', level: 'pro začátek', elements: true, desc: 'Oheň, voda, vzduch a země: kde jsi teď v rovnováze a který živel si říká o pozornost.',
+    ask: 'Otázku můžeš vynechat, nebo napiš: Jak jsem na tom se svou energií, city, myšlenkami a tělem?',
+    hint: 'Čtyři živly jsou základ tarotu – každá barva karet patří k jednomu: hole k ohni, poháry k vodě, meče ke vzduchu a pentakly k zemi. Tenhle výklad se hodí, když se chceš zastavit a podívat se, jak se máš jako celek. Není to zdravotní diagnóza.',
+    pos: [
+      ['Oheň', 'Tvoje energie a chuť do života – co tě teď zapaluje', 'Oheň', '#ff7a59'],
+      ['Voda', 'Tvoje city a vztahy – co prožíváš v srdci', 'Voda', '#5ab4ff'],
+      ['Vzduch', 'Tvoje myšlenky – co se ti honí hlavou a jak o věcech mluvíš', 'Vzduch', '#ffd84a'],
+      ['Země', 'Tvoje tělo, domov, práce a peníze – na čem stojíš', 'Země', '#5fe08a'],
+    ],
+    fit: ['w', 'c', 's', 'p'],
+    layout: { cols: 3, at: [[2, 1, 2], [1, 2, 2], [3, 2, 2], [2, 3, 2]] },
+    guide: [
+      'Karty leží do <b>kosočtverce</b>: nahoře oheň, vlevo voda, vpravo vzduch a dole země. Čti je podle čísel a u každé si řekni jednu větu.',
+      '<b>1. Oheň a země (nahoře a dole):</b> oheň – {0} – je to, co tě žene dopředu. Země – {3} – je to, na čem stojíš. Má tvoje chuť pevnou půdu pod nohama?',
+      '<b>2. Voda a vzduch (po stranách):</b> voda – {1} – jsou tvoje city, vzduch – {2} – tvoje myšlenky. Táhne srdce a hlava stejným směrem, nebo se přou?',
+      '<b>3. Hledej rovnováhu:</b> který živel je teď nejsilnější (velká arkána, radostná karta) a který je nejslabší (těžká nebo obrácená karta)? Nejslabšímu dopřej v příštích dnech trochu péče.',
+      'Malá pomůcka: ohni pomůže pohyb a tvoření, vodě rozhovor s někým blízkým, vzduchu zapsat si myšlenky na papír a zemi spánek, jídlo a procházka.',
+    ],
+    story: [['Žene mě', 0], ['cítím', 1], ['myslím na', 2], ['stojím na', 3]] },
   daily: { name: 'Karta dne', hidden: true, pos: [['Karta dne', 'Téma dnešního dne']] },
 };
 const karet = n => n + (n === 1 ? ' karta' : n < 5 ? ' karty' : ' karet');
@@ -796,6 +815,10 @@ function readTips() {
     else if (!w) tips.push(`<b>Žádné ${esc(suitName('w').toLowerCase())}</b> – oheň tvoření teď nehoří sám od sebe. Nečekej na náladu a začni malým krokem; chuť přijde při práci.`);
     if (c3) tips.push(`<b>${esc(cardName(c3))}</b> je karta tvořivosti a hojnosti – ve výkladu pro tvořivost je to velmi dobré znamení.`);
     if (sw.suit === 's') tips.push('<b>Blok je v hlavě</b> (u „Co mě blokuje“ vyšly meče) – brzdí tě hlavně myšlenky: pochybnosti, srovnávání nebo vnitřní kritik.');
+  }
+  if (sp.elements) {
+    const weak = pos.map((p, i) => R.cards[i].rev ? esc(p[0].toLowerCase()) : '').filter(Boolean);
+    if (weak.length && weak.length < n) tips.push(`<b>Kde to teď vázne:</b> ${weak.join(', ')} – tady vyšla obrácená karta. ${weak.length > 1 ? 'Tyhle živly si říkají' : 'Tenhle živel si říká'} o víc pozornosti.`);
   }
   if (sp.work) {
     // Práce a peníze: co která barva znamená právě tady – zmíní se jen ta, která převažuje, nebo úplně chybí.
