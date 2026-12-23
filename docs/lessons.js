@@ -150,4 +150,26 @@ const LESSONS = [
       { q: 'Je karta budoucnosti definitivní?', o: ['Ano, nic se nedá změnit', 'Ne, ukazuje směr, kterým věci teď míří', 'Jen o víkendu', 'Jen když je obrácená'], a: 1 },
     ],
   },
+  {
+    id: 'l10', emoji: '🍀', title: 'Velká rozložení: pět karet a keltský kříž',
+    intro: 'Víc karet neznamená těžší výklad – jen víc úhlů pohledu. Naučíš se číst je po malých skupinkách.',
+    parts: [
+      { h: 'Kdy sáhnout po větším rozložení', t: 'Na běžnou otázku stačí jedna nebo tři karty. Větší rozložení se hodí, když je situace <b>zamotaná</b>, táhne se delší dobu, nebo když chceš vidět víc stran najednou – co ti pomáhá, co tě brzdí, co dělá okolí. Platí ale: <b>čím víc karet, tím víc klidu a času</b> potřebuješ.' },
+      { h: 'Pět karet do kříže', t: 'Uprostřed leží <b>situace</b>. Vlevo <b>co ti pomáhá</b>, vpravo <b>co tě brzdí</b>. Dole <b>rada</b> a nahoře <b>kam to směřuje</b>.<br><br>Čti v tomto pořadí: nejdřív střed, pak porovnej levou a pravou kartu (která je silnější?), potom radu a nakonec směr.' },
+      { h: 'Příklad na pět karet', t: 'Otázka: „Jak zvládnout novou práci?“ Situace: <b>Osmička pentaklů</b> – učíš se krok za krokem. Pomáhá: <b>Trojka pentaklů</b> – lidé kolem, spolupráce. Brzdí: <b>Devítka mečů</b> – noční strachy. Rada: <b>Síla</b> – klid a trpělivost se sebou. Směr: <b>Slunce</b> – radost a jistota.<br><br>Jednou větou: „Učím se a mám kolem sebe pomoc; brzdí mě hlavně vlastní obavy – když na sebe budu laskavá, dopadne to dobře.“', c: ['p08', 'p03', 's09', 'm08', 'm19'] },
+      { h: 'Keltský kříž: deset karet, dvě části', t: 'Keltský kříž je nejznámější velké rozložení. Vypadá složitě, ale má jen dvě části:<br>• <b>Kříž vlevo</b> (karty 1–6) popisuje situaci.<br>• <b>Sloupec vpravo</b> (karty 7–10) popisuje tebe, tvoje okolí a kam to míří.<br><br>Nemusíš si pozice pamatovat – aplikace je u každé karty napíše a očísluje.' },
+      { h: 'Krok 1: střed', t: 'Karta <b>1</b> je jádro situace. Karta <b>2</b> leží napříč přes ni – ukazuje, co se ti staví do cesty. Tyhle dvě karty čti vždy spolu, jako jednu větu: „Jde o…, ale kříží to…“ Když pochopíš střed, máš polovinu výkladu.' },
+      { h: 'Krok 2: nahoru–dolů a zleva doprava', t: '<b>Svisle:</b> dole (3) jsou kořeny – z čeho to celé vyrůstá. Nahoře (5) je tvůj cíl – co si přeješ. Ptej se: táhnou stejným směrem?<br><br><b>Vodorovně:</b> to je čas. Vlevo (4) nedávná minulost, uprostřed dnešek, vpravo (6) blízká budoucnost.' },
+      { h: 'Krok 3: sloupec vpravo', t: 'Čte se <b>odspodu nahoru</b>:<br>• <b>7 – ty sama:</b> jak se k věci stavíš.<br>• <b>8 – okolí:</b> lidé a prostředí kolem.<br>• <b>9 – naděje a obavy:</b> v co doufáš a čeho se bojíš (často je to totéž).<br>• <b>10 – výsledek:</b> kam to míří, pokud půjdeš dál stejně.' },
+      { h: 'Krok 4: spoj to dohromady', t: 'Nakonec porovnej <b>cíl (5)</b> a <b>výsledek (10)</b>. Míří to tam, kam chceš? Pokud ne, podívej se na kartu <b>7</b> – to jsi ty, a to je místo, kde můžeš něco změnit. Výsledek není rozsudek, jen směr.<br><br>Všímej si i celku: kolik je velkých arkán, která barva převažuje a která úplně chybí.' },
+      { h: 'Ať se nezalekneš', t: '• Otáčej karty <b>po jedné</b>, podle čísel.<br>• Když je toho moc, přečti jen střed a výsledek a k ostatním se vrať později.<br>• Ulož si výklad do deníku – k velkému rozložení se vyplatí vrátit za pár týdnů.<br>• Keltský kříž nevykládej každý den. Je to výklad na důležité otázky.' },
+    ],
+    quiz: [
+      { q: 'Kdy se hodí větší rozložení?', o: ['Vždycky, čím víc karet, tím líp', 'Když je situace zamotaná a chceš ji vidět z více stran', 'Jen o úplňku', 'Když nemáš čas'], a: 1 },
+      { q: 'Ve výkladu na pět karet porovnáváš kartu vlevo a vpravo. Co ukazují?', o: ['Minulost a budoucnost', 'Co ti pomáhá a co tě brzdí', 'Tebe a okolí', 'Naději a obavu'], a: 1 },
+      { q: 'Kterými kartami začneš číst keltský kříž?', o: ['Kartou 10, výsledkem', 'Sloupcem vpravo', 'Středem: kartou 1 a kartou 2, která ji kříží', 'Je to jedno'], a: 2 },
+      { q: 'Jak se čte sloupec čtyř karet vpravo?', o: ['Odspodu nahoru: ty, okolí, naděje a obavy, výsledek', 'Shora dolů', 'Jen prostřední dvě karty', 'Vůbec se nečte'], a: 0 },
+      { q: 'Výsledek (karta 10) se ti nelíbí. Co s tím?', o: ['Nic, je to dané', 'Vyložit karty hned znovu', 'Podívat se na kartu 7 – na sebe – a na to, co můžeš změnit', 'Kartu vyhodit'], a: 2 },
+    ],
+  },
 ];

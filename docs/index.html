@@ -136,11 +136,24 @@ nav button.on .ico{filter:none;transform:translateY(-2px) scale(1.12)}
 .spread{display:flex;gap:10px;justify-content:center;margin:16px 0}
 .spread .pos{flex:1;max-width:150px;text-align:center;font-size:.8rem}
 .spread.one .pos{max-width:200px}
+.spread.grid{display:grid;gap:10px 8px;margin:16px auto;align-items:center}
+.spread.grid .pos{max-width:none;min-width:0;font-size:.72rem}
+.spread.grid .lbl{margin-bottom:4px;line-height:1.25}
+.spread.grid .lbl.under{margin:5px 0 0}
+.spread.grid .lbl .n{display:inline-block;min-width:1.5em;margin-right:4px;padding:0 4px;border-radius:999px;background:var(--gold);color:#2a1500}
+.spread.grid button{padding:0}
+.spread.grid .flip .b img,.spread.grid .pick{border-radius:8px}
+.stack{position:relative}
+.over{position:absolute;left:50%;top:50%;width:64%;transform:translate(-50%,-50%) rotate(90deg);z-index:2}
+.over .pick{background:var(--bg)}
+.pos.has-over>.stack>.pick{align-items:flex-start;padding-top:8px}
 .pos .lbl{font-weight:700;color:var(--gold);margin-bottom:6px}
 .pos .pick{aspect-ratio:360/640;width:100%;border:2px dashed var(--line);border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:2rem;color:var(--muted)}
 .jentry{display:flex;align-items:flex-start;gap:12px;width:100%;text-align:left;padding:12px;margin:10px 0;border-radius:18px;background:linear-gradient(160deg,var(--panel2),var(--panel));border:1px solid var(--line)}
 .jentry .thumbs{display:flex;align-items:flex-start;gap:4px;flex:none}
 .jentry .thumbs .tc{width:38px;border-radius:5px}
+.jentry .thumbs.many{display:grid;grid-template-columns:repeat(5,22px);gap:3px}
+.jentry .thumbs.many .tc{width:22px;border-radius:3px}
 .switch{display:flex;align-items:center;gap:12px;padding:10px 0;width:100%;text-align:left}
 .switch i{flex:none;width:52px;height:30px;border-radius:999px;background:#ffffff26;position:relative;transition:background .2s}
 .switch i::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:left .2s}

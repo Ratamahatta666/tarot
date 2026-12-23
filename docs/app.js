@@ -193,7 +193,7 @@ function vHome() {
       <button class="btn gold block" data-a="quizStart" data-mode="mix">🎯 Rychlý kvíz</button>
       ${nextL ? `<p class="small muted" style="margin-top:10px">Další lekce: ${esc(nextL.title)}</p>` : `<p class="small muted" style="margin-top:10px">Všechny lekce máš hotové. Teď už jen procvičovat a vykládat! 🎓</p>`}
     </section>
-    <section class="panel"><h3>🔮 Chceš se na něco zeptat?</h3><p class="small muted">Vylož si jednu nebo tři karty a zapiš si, co tě napadlo.</p><div class="gap"></div>
+    <section class="panel"><h3>🔮 Chceš se na něco zeptat?</h3><p class="small muted">Vylož si jednu kartu, tři karty nebo i větší rozložení a zapiš si, co tě napadlo.</p><div class="gap"></div>
       <button class="btn ghost block" data-a="readNew">Nový výklad</button></section>`;
 }
 
@@ -238,11 +238,11 @@ function vLearn() {
 
 function vRead() {
   return `<h1>Výklad</h1>
-    <section class="panel glow"><h3>🔮 Nový výklad</h3><p class="small muted">Na jednu kartu nebo na tři karty. Aplikace zamíchá za tebe, nebo zadáš karty, které sis vytáhla ze své sady.</p><div class="gap"></div>
+    <section class="panel glow"><h3>🔮 Nový výklad</h3><p class="small muted">Od jedné karty až po keltský kříž. Aplikace zamíchá za tebe, nebo zadáš karty, které sis vytáhla ze své sady.</p><div class="gap"></div>
       <button class="btn block" data-a="readNew">Začít výklad</button></section>
     <h2 style="margin-top:22px">📔 Deník výkladů</h2>
     ${S.journal.length ? S.journal.map(j => `<button class="jentry" data-a="jopen" data-id="${j.id}">
-        <span class="thumbs">${j.cards.map(k => cardEl(BY_ID[k.id], { rev: k.rev })).join('')}</span>
+        <span class="thumbs${j.cards.length > 3 ? ' many' : ''}">${j.cards.map(k => cardEl(BY_ID[k.id], { rev: k.rev })).join('')}</span>
         <span class="grow"><span class="small muted">${niceDate(j.ts)} · ${esc(SPREADS[j.spread].name)}</span><br><b>${esc(j.question || 'Bez otázky')}</b>
         ${j.notes ? `<br><span class="small muted">${esc(j.notes.slice(0, 70))}${j.notes.length > 70 ? '…' : ''}</span>` : ''}</span></button>`).join('')
       : '<div class="panel center"><p style="font-size:2rem;margin:0">📔</p><p class="muted">Deník je zatím prázdný. Po prvním výkladu si sem uložíš otázku, karty i své poznámky.</p></div>'}`;
@@ -403,29 +403,76 @@ function quizFinish() {
 }
 
 // ---------- Výklad ----------
+// Nové rozložení přidáš jen sem – zbytek aplikace (výběr, výklad, deník, záloha) si ho přečte sám.
+//   name   – název,  emoji, level (náročnost) a desc – text ve výběru rozložení
+//   pos    – pozice v pořadí vykládání: [název, popis, krátký název do obrázku (nepovinný)]
+//   layout – rozmístění karet (nepovinné; bez něj leží karty v jedné řadě vedle sebe):
+//            cols = počet sloupců, at = pro každou pozici [sloupec, řádek, přes kolik řádků (nepovinné)]
+//            nebo { over: číslo pozice od nuly } = karta položená napříč přes jinou kartu
+//   guide  – návod, v jakém pořadí karty číst; {0}, {1}… se nahradí názvem karty na té pozici (počítá se od nuly)
+//   story  – kostra příběhu: [úvodní slovo, číslo pozice od nuly]
+//   hidden – nenabízí se ve výběru (karta dne)
+// Klíč (one, ppf…) se ukládá do deníku – už použitý klíč nikdy neměň ani nemaž.
 const SPREADS = {
-  one: { name: 'Jedna karta', pos: [['Odpověď', 'Co ti karta k otázce říká']] },
-  ppf: { name: 'Minulost – přítomnost – budoucnost', pos: [['Minulost', 'Co k situaci vedlo'], ['Přítomnost', 'Kde stojíš teď'], ['Budoucnost', 'Kam věci míří']] },
-  sor: { name: 'Situace – překážka – rada', pos: [['Situace', 'O co doopravdy jde'], ['Překážka', 'Co ti stojí v cestě'], ['Rada', 'Co s tím můžeš udělat']] },
-  daily: { name: 'Karta dne', pos: [['Karta dne', 'Téma dnešního dne']] },
+  one: { name: 'Jedna karta', emoji: '☝️', level: 'pro začátek', desc: 'Rychlá odpověď nebo rada. Ideální pro začátek.',
+    pos: [['Odpověď', 'Co ti karta k otázce říká']] },
+  ppf: { name: 'Minulost – přítomnost – budoucnost', emoji: '⏳', level: 'pro začátek', desc: 'Jak se situace vyvíjí v čase.',
+    pos: [['Minulost', 'Co k situaci vedlo'], ['Přítomnost', 'Kde stojíš teď'], ['Budoucnost', 'Kam věci míří']],
+    story: [['Nejdřív', 0], ['teď', 1], ['potom', 2]] },
+  sor: { name: 'Situace – překážka – rada', emoji: '🧭', level: 'pro začátek', desc: 'Když potřebuješ poradit, co dělat.',
+    pos: [['Situace', 'O co doopravdy jde'], ['Překážka', 'Co ti stojí v cestě'], ['Rada', 'Co s tím můžeš udělat']],
+    story: [['Jde o', 0], ['v cestě stojí', 1], ['pomůže', 2]] },
+  five: { name: 'Pět karet (kříž)', emoji: '➕', level: 'mírně pokročilé', desc: 'Co ti pomáhá, co tě brzdí, rada a kam to míří. Když tři karty nestačí.',
+    pos: [['Situace', 'O co doopravdy jde – střed celého výkladu'], ['Co pomáhá', 'O co se můžeš opřít, co hraje pro tebe', 'Pomáhá'], ['Co brzdí', 'Co tě zdržuje nebo ti stojí v cestě', 'Brzdí'], ['Rada', 'Co s tím můžeš udělat ty sama'], ['Kam to směřuje', 'Kam věci míří, když se radou budeš řídit', 'Směr']],
+    layout: { cols: 3, at: [[2, 2], [1, 2], [3, 2], [2, 3], [2, 1]] },
+    guide: [
+      'Začni <b>uprostřed</b>: karta {0} říká, o co doopravdy jde. Všechno ostatní se točí kolem ní.',
+      'Pak porovnej <b>dvojici po stranách</b>: vlevo ti pomáhá {1}, vpravo tě brzdí {2}. Která z nich působí silněji?',
+      'Dole je <b>rada</b>: {3}. Čti ji jako odpověď na to, co tě brzdí – co s tím můžeš udělat.',
+      'Nahoře je <b>směr</b>: {4}. Ukazuje, kam věci míří. Je to směr, ne rozsudek – kdyby se ti nelíbil, vrať se k radě.',
+    ],
+    story: [['Jde o', 0], ['pomáhá', 1], ['brzdí', 2], ['rada', 3], ['míří to k', 4]] },
+  celtic: { name: 'Keltský kříž', emoji: '🍀', level: 'pokročilejší', desc: 'Velký výklad, který se na jednu věc podívá ze všech stran. Nech si na něj klid a čas.',
+    pos: [
+      ['Jádro situace', 'O co teď doopravdy jde', 'Jádro'],
+      ['Co ji kříží', 'Co se ti staví do cesty – nebo co tě nutí se pohnout', 'Kříží'],
+      ['Kořeny', 'Z čeho situace vyrůstá, co je hluboko pod ní – často si to ani neuvědomuješ'],
+      ['Nedávná minulost', 'Co se nedávno stalo a pomalu odchází', 'Minulost'],
+      ['Cíl a možnosti', 'Co si přeješ, o co vědomě usiluješ, co nejlepšího z toho může být', 'Cíl'],
+      ['Blízká budoucnost', 'Co přijde v nejbližších dnech a týdnech', 'Brzy'],
+      ['Ty sama', 'Jak se k věci stavíš, jak se v ní cítíš a chováš'],
+      ['Okolí', 'Lidé a prostředí kolem tebe a jak na situaci působí'],
+      ['Naděje a obavy', 'V co doufáš a čeho se bojíš – často je to jedna a tatáž věc', 'Naděje, obavy'],
+      ['Výsledek', 'Kam to všechno míří, pokud půjdeš dál stejným směrem'],
+    ],
+    layout: { cols: 4, at: [[2, 5, 4], { over: 0 }, [2, 9, 4], [1, 5, 4], [2, 1, 4], [3, 5, 4], [4, 10, 3], [4, 7, 3], [4, 4, 3], [4, 1, 3]] },
+    guide: [
+      'Nelekej se deseti karet – čti je <b>po malých skupinkách</b>, jednu po druhé.',
+      '<b>1. Střed (karty 1 a 2):</b> {0} je jádro věci a napříč přes ni leží {1}. Řekni je jednou větou: „Jde o…, ale do cesty se staví…“',
+      '<b>2. Odspodu nahoru (karty 3 a 5):</b> dole jsou kořeny – {2}, nahoře tvůj cíl – {4}. Táhnou stejným směrem, nebo se přetahují?',
+      '<b>3. Zleva doprava (karty 4 → 1 → 6):</b> to je čas. {3} odchází, uprostřed je dnešek a přichází {5}.',
+      '<b>4. Sloupec vpravo, odspodu nahoru (karty 7 až 10):</b> ty sama – {6}, tvoje okolí – {7}, naděje a obavy – {8} a nahoře výsledek – {9}.',
+      '<b>5. Nakonec porovnej:</b> tvůj cíl ({4}) a výsledek ({9}) – míří to tam, kam chceš? Pokud ne, vrať se ke kartě 7 ({6}). To je místo, které máš ve svých rukou.',
+    ],
+    story: [['Jde o', 0], ['kříží to', 1], ['já v tom', 6], ['míří to k', 9]] },
+  daily: { name: 'Karta dne', hidden: true, pos: [['Karta dne', 'Téma dnešního dne']] },
 };
+const karet = n => n + (n === 1 ? ' karta' : n < 5 ? ' karty' : ' karet');
 let R = null, pickSlot = -1, pickFilter = 'all';
 function readSetupHTML() {
-  const sp = (k, e, d) => `<button class="lesson${R.spread === k ? ' done' : ''}" data-a="rSpread" data-k="${k}" aria-pressed="${R.spread === k}"><span class="e">${e}</span><span class="grow"><b>${esc(SPREADS[k].name)}</b><br><span class="small muted">${d}</span></span>${R.spread === k ? '<span class="ok">✓</span>' : ''}</button>`;
+  const sp = k => { const s = SPREADS[k]; return `<button class="lesson${R.spread === k ? ' done' : ''}" data-a="rSpread" data-k="${k}" aria-pressed="${R.spread === k}"><span class="e">${s.emoji}</span><span class="grow"><b>${esc(s.name)}</b><br><span class="small" style="color:var(--gold)">${karet(s.pos.length)} · ${esc(s.level)}</span><br><span class="small muted">${esc(s.desc)}</span></span>${R.spread === k ? '<span class="ok">✓</span>' : ''}</button>`; };
   return `<h2>1. Na co se chceš zeptat?</h2>
     <textarea id="rq" style="min-height:76px;margin-top:8px" placeholder="Například: Na co se mám teď zaměřit?" aria-label="Otázka">${esc(R.question)}</textarea>
     <p class="small muted">Nejlépe fungují otevřené otázky: „Co mi pomůže…“, „Jak mám…“, „Na co si dát pozor…“. Otázku můžeš i vynechat.</p>
     <h2 style="margin-top:18px">2. Vyber rozložení</h2>
-    ${sp('one', '☝️', 'Rychlá odpověď nebo rada. Ideální pro začátek.')}
-    ${sp('ppf', '⏳', 'Tři karty: jak se situace vyvíjí v čase.')}
-    ${sp('sor', '🧭', 'Tři karty: když potřebuješ poradit, co dělat.')}
+    ${Object.keys(SPREADS).filter(k => !SPREADS[k].hidden).map(sp).join('')}
     <h2 style="margin-top:18px">3. Jak vytáhneme karty?</h2>
     <button class="switch${R.manual ? ' on' : ''}" data-a="rManual" role="switch" aria-checked="${R.manual}"><i></i><span><b>Mám vlastní karty</b><br><span class="small muted">Zamíchám si svoji sadu a vytažené karty sem zadám.</span></span></button>
     <button class="switch${R.rev ? ' on' : ''}" data-a="rRev" role="switch" aria-checked="${R.rev}"><i></i><span><b>Obrácené karty</b><br><span class="small muted">Karty mohou vyjít i vzhůru nohama.</span></span></button>
     <div class="gap"></div><button class="btn block" data-a="rGo">${R.manual ? 'Zadat karty' : '🔮 Zamíchat a vyložit'}</button>`;
 }
 function readTips() {
-  const cs = R.cards.map(k => BY_ID[k.id]), n = cs.length, tips = [];
+  const sp = SPREADS[R.spread], cs = R.cards.map(k => BY_ID[k.id]), n = cs.length, tips = [];
   const maj = cs.filter(c => c.major).length;
   if (n === 1) {
     const c = cs[0];
@@ -433,46 +480,67 @@ function readTips() {
     if (c.major) tips.push('Je to <b>velká arkána</b> – karta mluví o důležitém tématu, ne o drobnosti.');
     else tips.push(`Barva <b>${esc(suitName(c.suit))}</b> (${suitOf(c.suit).element}) říká, že jde o: ${suitOf(c.suit).theme}.`, `<b>${esc(RANKS[c.num - 1])}</b> znamená: ${NUMBER_MEANING[c.num - 1]}.`);
     tips.push('Zkus kartu spojit se svou otázkou jednou větou.');
-  } else {
-    if (maj === n) tips.push('<b>Samá velká arkána</b> – jde o zásadní životní období. Ber výklad vážně.');
-    else if (maj) tips.push(`<b>${maj}× velká arkána</b> (${cs.filter(c => c.major).map(c => esc(cardName(c))).join(', ')}) – tam je jádro výkladu, tyhle karty mají největší váhu.`);
-    else tips.push('<b>Žádná velká arkána</b> – jde o běžné, každodenní věci, které máš ve svých rukou.');
-    SUITS.forEach(su => { const k = cs.filter(c => c.suit === su.id).length; if (k >= 2) tips.push(`<b>Převažují ${esc(suitName(su.id).toLowerCase())}</b> (${su.element}) – výklad se točí hlavně kolem: ${su.theme}.`); });
-    const nums = {}; cs.filter(c => !c.major && c.num <= 10).forEach(c => (nums[c.num] = (nums[c.num] || 0) + 1));
-    Object.entries(nums).forEach(([num, k]) => { if (k >= 2) tips.push(`<b>Stejné číslo ${k}×</b> (${esc(RANKS[num - 1].toLowerCase())}) – jeho téma je silné: ${NUMBER_MEANING[num - 1]}.`); });
-    const court = cs.filter(c => !c.major && c.num > 10).length;
-    if (court >= 2) tips.push('<b>Více dvorních karet</b> – ve hře je víc lidí, nebo víc tvých vlastních rolí.');
-    const rv = R.cards.filter(k => k.rev).length;
-    if (rv) tips.push(`<b>${rv}× obrácená karta</b> – tam je energie zadržená, přehnaná, nebo se odehrává uvnitř.`);
-    const w = cs.map((c, i) => '„' + esc((R.cards[i].rev ? 'zablokované: ' : '') + c.kw.split(', ')[0]) + '“');
-    const lead = R.spread === 'sor' ? ['Jde o', 'v cestě stojí', 'pomůže'] : ['Nejdřív', 'teď', 'potom'];
-    tips.push(`Zkus z karet složit jeden příběh. Kostra může být: <i>${lead[0]}: ${w[0]} → ${lead[1]}: ${w[1]} → ${lead[2]}: ${w[2]}.</i> A teď to řekni vlastními slovy jako jednu větu.`);
+    return tips;
+  }
+  // Návod pro konkrétní rozložení: v jakém pořadí a po jakých skupinách číst.
+  (sp.guide || []).forEach(g => tips.push(g.replace(/\{(\d+)\}/g, (m, i) => `<b>${esc(cardName(cs[i]))}</b>${R.cards[i].rev ? ' (obrácená)' : ''}`)));
+  // Čeho si všimnout v celku – funguje pro libovolný počet karet.
+  const majNames = cs.filter(c => c.major).map(c => esc(cardName(c))).join(', ');
+  if (maj === n) tips.push('<b>Samá velká arkána</b> – jde o zásadní životní období. Ber výklad vážně.');
+  else if (n >= 5 && maj * 2 >= n) tips.push(`<b>${maj}× velká arkána z ${n} karet</b> (${majNames}) – to je hodně. Jde o důležité období, ve kterém se rozhoduje o velkých věcech.`);
+  else if (maj) tips.push(`<b>${maj}× velká arkána</b> (${majNames}) – tam je jádro výkladu, tyhle karty mají největší váhu.`);
+  else tips.push('<b>Žádná velká arkána</b> – jde o běžné, každodenní věci, které máš ve svých rukou.');
+  const need = n <= 3 ? 2 : Math.max(3, Math.ceil(n * .4));
+  SUITS.forEach(su => { const k = cs.filter(c => c.suit === su.id).length; if (k >= need) tips.push(`<b>Převažují ${esc(suitName(su.id).toLowerCase())}</b> (${k}×, ${su.element}) – výklad se točí hlavně kolem: ${su.theme}.`); });
+  if (n >= 7) {
+    const none = SUITS.filter(su => !cs.some(c => c.suit === su.id));
+    if (none.length && none.length < 3) tips.push(`<b>Úplně chybí ${none.map(su => esc(suitName(su.id).toLowerCase())).join(' a ')}</b> – i to je zpráva. Tohle téma teď buď nehraje roli, nebo mu nevěnuješ pozornost: ${none.map(su => su.theme).join('; ')}.`);
+  }
+  const nums = {}; cs.filter(c => !c.major && c.num <= 10).forEach(c => (nums[c.num] = (nums[c.num] || 0) + 1));
+  Object.entries(nums).forEach(([num, k]) => { if (k >= 2) tips.push(`<b>Stejné číslo ${k}×</b> (${esc(RANKS[num - 1].toLowerCase())}) – jeho téma je silné: ${NUMBER_MEANING[num - 1]}.`); });
+  const court = cs.filter(c => !c.major && c.num > 10);
+  if (court.length >= (n > 5 ? 3 : 2)) tips.push(`<b>${court.length}× dvorní karta</b> (${court.map(c => esc(cardName(c))).join(', ')}) – ve hře je víc lidí, nebo víc tvých vlastních rolí.`);
+  const rv = R.cards.filter(k => k.rev).length;
+  if (rv && rv * 2 > n) tips.push(`<b>Většina karet je obrácená</b> (${rv} z ${n}) – hodně věcí je teď zadržených nebo se odehrává uvnitř tebe. Možná je čas spíš zpomalit než tlačit.`);
+  else if (rv) tips.push(`<b>${rv}× obrácená karta</b> – tam je energie zadržená, přehnaná, nebo se odehrává uvnitř.`);
+  if (sp.story) {
+    const w = i => '„' + esc((R.cards[i].rev ? 'zablokované: ' : '') + cs[i].kw.split(', ')[0]) + '“';
+    tips.push(`Zkus z karet složit jeden příběh. Kostra může být: <i>${sp.story.map(([lead, i]) => `${lead}: ${w(i)}`).join(' → ')}.</i> A teď to řekni vlastními slovy${n > 3 ? '' : ' jako jednu větu'}.`);
   }
   return tips;
 }
+// Nakreslí rozložení. inner(i) = karta na pozici i, under(i) = text pod kartou (jen u malých rozložení v řadě).
+function spreadHTML(sp, inner, under) {
+  const lay = sp.layout;
+  const lbl = (i, cls = '') => `<div class="lbl${cls}">${lay ? `<span class="n">${i + 1}</span>` : ''}${esc(sp.pos[i][2] || sp.pos[i][0])}</div>`;
+  if (!lay) return `<div class="spread${sp.pos.length === 1 ? ' one' : ''}">${sp.pos.map((p, i) => `<div class="pos">${lbl(i)}${inner(i)}${under(i)}</div>`).join('')}</div>`;
+  return `<div class="spread grid" style="grid-template-columns:repeat(${lay.cols},1fr);max-width:${lay.cols * 104}px">${lay.at.map((a, i) => {
+    if (!Array.isArray(a)) return '';
+    const o = lay.at.findIndex(x => !Array.isArray(x) && x.over === i);
+    return `<div class="pos${o < 0 ? '' : ' has-over'}" style="grid-column:${a[0]};grid-row:${a[1]} / span ${a[2] || 1}">${lbl(i)}<div class="stack">${inner(i)}${o < 0 ? '' : `<div class="over">${inner(o)}</div>`}</div>${o < 0 ? '' : lbl(o, ' under')}</div>`;
+  }).join('')}</div>`;
+}
 function readHTML() {
   const sp = SPREADS[R.spread], all = R.cards.every(k => k && k.id && k.open);
-  const slots = sp.pos.map((p, i) => {
-    const k = R.cards[i];
-    let inner;
-    if (R.manual && !(k && k.id)) inner = `<button class="pick" data-a="rPick" data-i="${i}" aria-label="Vybrat kartu: ${esc(p[0])}">＋</button>`;
-    else {
-      const c = BY_ID[k.id];
-      inner = `<button class="flip${k.open ? ' open' : ''}" data-a="rFlip" data-i="${i}" style="width:100%;display:block" aria-label="${k.open ? esc(cardName(c)) : 'Otočit kartu'}"><div class="flip-in"><div class="b"><img src="img/back.webp" alt="Rub karty"></div><div class="f">${k.open ? cardEl(c, { rev: k.rev, eager: true }) : ''}</div></div></button>`;
-    }
-    return `<div class="pos"><div class="lbl">${esc(p[0])}</div>${inner}${k && k.id && k.open ? `<div style="margin-top:6px"><b>${esc(cardName(BY_ID[k.id]))}</b>${k.rev ? '<br><span class="tag">obrácená</span>' : ''}</div>` : ''}</div>`;
-  }).join('');
+  const inner = i => {
+    const k = R.cards[i], p = sp.pos[i];
+    if (R.manual && !(k && k.id)) return `<button class="pick" data-a="rPick" data-i="${i}" aria-label="Vybrat kartu: ${esc(p[0])}">＋</button>`;
+    const c = BY_ID[k.id];
+    return `<button class="flip${k.open ? ' open' : ''}" data-a="rFlip" data-i="${i}" style="width:100%;display:block" aria-label="${k.open ? esc(p[0] + ': ' + cardName(c)) : 'Otočit kartu: ' + esc(p[0])}"><div class="flip-in"><div class="b"><img src="img/back.webp" alt="Rub karty"></div><div class="f">${k.open ? cardEl(c, { rev: k.rev, eager: true }) : ''}</div></div></button>`;
+  };
+  const under = i => { const k = R.cards[i]; return k && k.id && k.open ? `<div style="margin-top:6px"><b>${esc(cardName(BY_ID[k.id]))}</b>${k.rev ? '<br><span class="tag">obrácená</span>' : ''}</div>` : ''; };
+  const num = i => sp.layout ? (i + 1) + ' · ' : '';
   const details = R.cards.map((k, i) => {
     if (!(k && k.id && k.open)) return '';
     const c = BY_ID[k.id];
-    return `<div class="panel"><div class="row"><div class="grow"><span class="small" style="color:var(--gold);font-weight:700">${esc(sp.pos[i][0])}</span> <span class="small muted">· ${esc(sp.pos[i][1])}</span><h3>${esc(cardName(c))}${k.rev ? ' <span class="tag">obrácená</span>' : ''}</h3></div>
+    return `<div class="panel"><div class="row"><div class="grow"><span class="small" style="color:var(--gold);font-weight:700">${num(i)}${esc(sp.pos[i][0])}</span> <span class="small muted">· ${esc(sp.pos[i][1])}</span><h3>${esc(cardName(c))}${k.rev ? ' <span class="tag">obrácená</span>' : ''}</h3></div>
       ${R.manual ? `<button class="btn sm ghost" data-a="rPick" data-i="${i}">Změnit</button>` : ''}</div>
       <p class="small">${c.kw.split(', ').map(x => `<span class="kw">${esc(x)}</span>`).join('')}</p><p>${esc(k.rev ? c.rv : c.up)}</p>
       <div class="row wrap"><button class="btn sm ghost" data-a="card" data-id="${c.id}" data-rev="${k.rev ? 1 : ''}">Celá karta</button>${R.manual && R.rev ? `<button class="btn sm ghost" data-a="rTurn" data-i="${i}">🔄 ${k.rev ? 'Je vzpřímená' : 'Je obrácená'}</button>` : ''}</div></div>`;
   }).join('');
   return `${R.question ? `<p class="center"><span class="muted small">Otázka</span><br><b>${esc(R.question)}</b></p>` : ''}
-    <div class="spread${sp.pos.length === 1 ? ' one' : ''}">${slots}</div>
-    ${all ? '' : `<p class="center muted">${R.manual ? 'Klepni na ＋ a vyber kartu, kterou sis vytáhla.' : 'Klepni na kartu a otoč ji. Ber to pomalu, jednu po druhé.'}</p>`}
+    ${spreadHTML(sp, inner, under)}
+    ${all ? '' : `<p class="center muted">${R.manual ? 'Klepni na ＋ a vyber kartu, kterou sis vytáhla.' : (sp.layout ? 'Klepni na kartu a otoč ji. Ber to pomalu, jednu po druhé – nejlépe podle čísel.' : 'Klepni na kartu a otoč ji. Ber to pomalu, jednu po druhé.')}</p>`}
     ${details}
     ${all ? `<div class="panel glow"><h3>💡 Jak karty číst ${sp.pos.length > 1 ? 'dohromady' : ''}</h3><ul class="tips">${readTips().map(t => `<li>${t}</li>`).join('')}</ul></div>
       <label class="f" for="rnotes">Moje poznámky</label><textarea id="rnotes" placeholder="Co tě u karet napadlo? Jak výkladu rozumíš?">${esc(R.notes)}</textarea>
@@ -481,7 +549,7 @@ function readHTML() {
 function drawCards(n, useRev) { return shuffle(CARDS).slice(0, n).map(c => ({ id: c.id, rev: useRev && Math.random() < .3, open: false })); }
 function pickerHTML() {
   const used = R.cards.filter((k, i) => k && k.id && i !== pickSlot).map(k => k.id);
-  return `<p class="muted small">Vyber kartu pro pozici <b>${esc(SPREADS[R.spread].pos[pickSlot][0])}</b>.</p>
+  return `<p class="muted small">Vyber kartu pro pozici <b>${SPREADS[R.spread].layout ? (pickSlot + 1) + ' · ' : ''}${esc(SPREADS[R.spread].pos[pickSlot][0])}</b>.</p>
     <div class="chips">${GROUPS.map(g => `<button class="chip${pickFilter === g ? ' on' : ''}" data-a="pFilter" data-g="${g}">${esc(groupLabel(g))}</button>`).join('')}</div>
     <div class="grid">${gridItems(groupCards(pickFilter).filter(c => !used.includes(c.id)), 'pChoose')}</div>`;
 }
@@ -490,8 +558,9 @@ function pickerHTML() {
 function journalHTML(j) {
   const sp = SPREADS[j.spread];
   return `<p class="muted small center">${niceDate(j.ts)} · ${esc(sp.name)}</p><h1 class="center">${esc(j.question || 'Bez otázky')}</h1>
-    <div class="spread${j.cards.length === 1 ? ' one' : ''}">${j.cards.map((k, i) => `<div class="pos"><div class="lbl">${esc(sp.pos[i][0])}</div><button data-a="card" data-id="${k.id}" data-rev="${k.rev ? 1 : ''}" style="width:100%;display:block">${cardEl(BY_ID[k.id], { rev: k.rev })}</button><div style="margin-top:6px"><b>${esc(cardName(BY_ID[k.id]))}</b>${k.rev ? '<br><span class="tag">obrácená</span>' : ''}</div></div>`).join('')}</div>
-    ${j.cards.map((k, i) => `<div class="panel"><span class="small" style="color:var(--gold);font-weight:700">${esc(sp.pos[i][0])}</span><h3>${esc(cardName(BY_ID[k.id]))}</h3><p class="small">${esc(k.rev ? BY_ID[k.id].rv : BY_ID[k.id].up)}</p></div>`).join('')}
+    ${spreadHTML(sp, i => { const k = j.cards[i]; return `<button data-a="card" data-id="${k.id}" data-rev="${k.rev ? 1 : ''}" style="width:100%;display:block" aria-label="${esc(sp.pos[i][0] + ': ' + cardName(BY_ID[k.id]))}">${cardEl(BY_ID[k.id], { rev: k.rev })}</button>`; },
+      i => { const k = j.cards[i]; return `<div style="margin-top:6px"><b>${esc(cardName(BY_ID[k.id]))}</b>${k.rev ? '<br><span class="tag">obrácená</span>' : ''}</div>`; })}
+    ${j.cards.map((k, i) => `<div class="panel"><span class="small" style="color:var(--gold);font-weight:700">${sp.layout ? (i + 1) + ' · ' : ''}${esc(sp.pos[i][0])}</span>${sp.layout ? ` <span class="small muted">· ${esc(sp.pos[i][1])}</span>` : ''}<h3>${esc(cardName(BY_ID[k.id]))}${k.rev ? ' <span class="tag">obrácená</span>' : ''}</h3><p class="small">${esc(k.rev ? BY_ID[k.id].rv : BY_ID[k.id].up)}</p></div>`).join('')}
     <label class="f" for="jnotes">Moje poznámky</label><textarea id="jnotes" placeholder="Co tě u karet napadlo? Jak to nakonec dopadlo?">${esc(j.notes)}</textarea>
     <div class="gap"></div><button class="btn block" data-a="jSave" data-id="${j.id}">Uložit poznámky</button><div style="height:10px"></div>
     <button class="btn danger block" data-a="jDel" data-id="${j.id}">Smazat výklad</button>`;
