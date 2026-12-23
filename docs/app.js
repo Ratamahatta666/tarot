@@ -1,0 +1,649 @@
+'use strict';
+/* Tarot – učební aplikace. Všechna data zůstávají jen v tomto zařízení (localStorage). */
+
+// ---------- Uložená data ----------
+const KEY = 'tarot-v1';
+const DEF = () => ({
+  v: 1,
+  names: { p: 'pentakly', w: 'hole', m01: 0, m02: 0, m05: 0, m10: 0, m12: 0, m14: 0, m18: 0, m20: 0 },
+  rev: false,            // používat obrácené karty
+  daily: null,           // { date, id, rev, open }
+  dailyLog: [],          // posledních pár karet dne (aby se neopakovaly)
+  streak: { last: '', cur: 0, best: 0 },
+  cards: {},             // id -> { box 0–5, ok, bad }
+  viewed: {},            // id -> 1 (prohlédnuté karty)
+  lessons: {},           // id -> datum dokončení
+  quiz: { rounds: 0, correct: 0, total: 0, perfect: 0 },
+  journal: [],           // { id, ts, spread, question, cards:[{id,rev}], notes }
+  badges: {},            // id -> datum
+});
+function load() {
+  try {
+    const r = JSON.parse(localStorage.getItem(KEY));
+    if (r && r.v === 1) { const d = DEF(); return Object.assign(d, r, { names: Object.assign(d.names, r.names || {}), streak: Object.assign(d.streak, r.streak || {}), quiz: Object.assign(d.quiz, r.quiz || {}) }); }
+  } catch (e) { /* poškozená data – začneme načisto */ }
+  return DEF();
+}
+let S = load();
+function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Nepodařilo se uložit – v telefonu došlo místo.'); } }
+
+// ---------- Pomůcky ----------
+const $ = (s, el) => (el || document).querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pad = n => String(n).padStart(2, '0');
+const dstr = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const dayBefore = s => { const [y, m, d] = s.split('-').map(Number); return dstr(new Date(y, m - 1, d - 1)); };
+const niceDate = ts => new Date(ts).toLocaleDateString('cs-CZ', { day: 'numeric', month: 'long', year: 'numeric' });
+const rnd = n => Math.floor(Math.random() * n);
+const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const plural = (n, one, few, many) => n === 1 ? one : (n >= 2 && n <= 4 ? few : many);
+
+// ---------- Karty ----------
+const SUIT_VARIANTS = {
+  p: { pentakly: ['Pentakly', 'pentaklů'], mince: ['Mince', 'mincí'], disky: ['Disky', 'disků'] },
+  w: { hole: ['Hole', 'holí'], hulky: ['Hůlky', 'hůlek'] },
+};
+const MAJOR_VARIANTS = {
+  m01: ['Mág', 'Kouzelník'], m02: ['Velekněžka', 'Papežka'], m05: ['Velekněz', 'Hierofant', 'Papež'], m10: ['Kolo štěstí', 'Kolo osudu'],
+  m12: ['Viselec', 'Oběšenec'], m14: ['Mírnost', 'Umírněnost', 'Střídmost'], m18: ['Měsíc', 'Luna'], m20: ['Soud', 'Poslední soud'],
+};
+const CARDS = [];
+MAJOR_DATA.forEach((d, i) => CARDS.push({ id: 'm' + pad(i), major: true, num: i, cap: true, kw: d[0], up: d[1], rv: d[2], sym: d[3] }));
+SUITS.forEach(su => MINOR_DATA[su.id].forEach((d, i) => CARDS.push({ id: su.id + pad(i + 1), suit: su.id, num: i + 1, cap: i === 0 || i >= 10, kw: d[0], up: d[1], rv: d[2], sym: d[3] })));
+const BY_ID = Object.fromEntries(CARDS.map(c => [c.id, c]));
+const suitOf = id => SUITS.find(s => s.id === id);
+const suitName = id => (SUIT_VARIANTS[id] ? SUIT_VARIANTS[id][S.names[id]] || Object.values(SUIT_VARIANTS[id])[0] : [suitOf(id).name])[0];
+const suitGen = id => SUIT_VARIANTS[id] ? (SUIT_VARIANTS[id][S.names[id]] || Object.values(SUIT_VARIANTS[id])[0])[1] : suitOf(id).gen;
+function cardName(c) {
+  if (c.major) { const v = MAJOR_VARIANTS[c.id]; return v ? v[S.names[c.id] || 0] || v[0] : MAJOR_NAMES[c.num]; }
+  return RANKS[c.num - 1] + ' ' + suitGen(c.suit);
+}
+const groupOf = c => c.major ? 'major' : c.suit;
+const groupCards = g => CARDS.filter(c => g === 'all' || groupOf(c) === g);
+const groupLabel = g => g === 'all' ? 'Všechny' : g === 'major' ? 'Velká arkána' : suitName(g);
+const GROUPS = ['all', 'major', 'w', 'c', 's', 'p'];
+const box = id => (S.cards[id] || {}).box || 0;
+const isKnown = id => box(id) >= 3;
+const knownCount = g => groupCards(g || 'all').filter(c => isKnown(c.id)).length;
+
+function cardEl(c, o = {}) {
+  const nm = o.hide ? '?' : cardName(c);
+  const cls = nm.length > 16 ? ' xs' : nm.length > 12 ? ' sm' : '';
+  return `<div class="tc${o.rev ? ' rev' : ''}"><img src="img/${c.id}.webp" width="360" height="${c.cap ? 592 : 640}" alt="${o.hide ? 'Karta' : esc(nm)}"${o.eager ? '' : ' loading="lazy"'}>${c.cap ? `<div class="tc-cap${cls}">${esc(nm)}</div>` : ''}</div>`;
+}
+
+// ---------- Série dnů, odznaky, oslavy ----------
+function markActive() {
+  const t = dstr();
+  if (S.streak.last === t) return;
+  S.streak.cur = S.streak.last === dayBefore(t) ? S.streak.cur + 1 : 1;
+  S.streak.best = Math.max(S.streak.best, S.streak.cur);
+  S.streak.last = t;
+}
+const streakNow = () => (S.streak.last === dstr() || S.streak.last === dayBefore(dstr())) ? S.streak.cur : 0;
+
+const BADGES = [
+  ['day1', '🌙', 'První karta dne', () => S.dailyLog.length >= 1],
+  ['s3', '🔥', '3 dny v řadě', () => S.streak.best >= 3],
+  ['s7', '🌟', 'Týden v řadě', () => S.streak.best >= 7],
+  ['s30', '👑', '30 dní v řadě', () => S.streak.best >= 30],
+  ['l1', '📖', 'První lekce', () => Object.keys(S.lessons).length >= 1],
+  ['lall', '🎓', 'Všechny lekce', () => LESSONS.every(l => S.lessons[l.id])],
+  ['q1', '🎯', 'První kvíz', () => S.quiz.rounds >= 1],
+  ['qp', '💎', 'Kvíz bez chyby', () => S.quiz.perfect >= 1],
+  ['q100', '💯', '100 správných odpovědí', () => S.quiz.correct >= 100],
+  ['k10', '🌱', 'Umím 10 karet', () => knownCount() >= 10],
+  ['ksuit', '🏅', 'Celá jedna barva', () => SUITS.some(s => knownCount(s.id) === 14)],
+  ['kmaj', '🗝️', 'Velká arkána v malíčku', () => knownCount('major') === 22],
+  ['kall', '🏆', 'Umím všech 78 karet', () => knownCount() === 78],
+  ['r1', '🔮', 'První výklad v deníku', () => S.journal.length >= 1],
+  ['r10', '📔', '10 výkladů v deníku', () => S.journal.length >= 10],
+  ['vall', '👀', 'Prohlédla jsem všechny karty', () => Object.keys(S.viewed).length >= 78],
+];
+const partyQueue = [];
+function checkBadges() {
+  for (const [id, e, name, test] of BADGES) {
+    if (!S.badges[id] && test()) { S.badges[id] = dstr(); partyQueue.push({ e, title: 'Nový odznak!', text: name }); }
+  }
+  save();
+  nextParty();
+}
+function nextParty() {
+  if ($('.party') || !partyQueue.length) return;
+  const p = partyQueue.shift();
+  const el = document.createElement('div');
+  el.className = 'party';
+  el.innerHTML = `<div class="box" role="dialog" aria-label="${esc(p.title)}"><div class="big">${p.e}</div><h2 style="margin:8px 0 4px">${esc(p.title)}</h2><p>${esc(p.text)}</p><div class="gap"></div><button class="btn gold block" data-a="partyOk">Paráda!</button></div>`;
+  document.body.appendChild(el);
+  confetti();
+}
+function confetti() {
+  const em = ['✨', '⭐', '🌙', '💜', '🔮', '🌟', '💛'];
+  for (let i = 0; i < 36; i++) {
+    const s = document.createElement('span');
+    s.className = 'conf'; s.textContent = em[rnd(em.length)];
+    s.style.left = rnd(100) + 'vw'; s.style.fontSize = (14 + rnd(20)) + 'px';
+    s.style.animationDuration = (2 + Math.random() * 2.2) + 's'; s.style.animationDelay = (Math.random() * .8) + 's';
+    document.body.appendChild(s);
+    setTimeout(() => s.remove(), 5500);
+  }
+}
+let toastT;
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2600); }
+
+// ---------- Listy (obrazovky přes celou plochu) ----------
+const sheets = [];
+function openSheet(title, html, onClose) {
+  const el = document.createElement('div');
+  el.className = 'sheet';
+  el.innerHTML = `<div class="sheet-h"><button data-a="back" aria-label="Zpět">←</button><h2>${esc(title)}</h2></div><div class="sheet-b"><div class="in">${html}</div></div>`;
+  document.body.appendChild(el);
+  sheets.push({ el, onClose });
+  history.pushState({ sheet: sheets.length }, '');
+  return el;
+}
+const topSheet = () => sheets.length ? sheets[sheets.length - 1].el : null;
+function setSheet(html, title) { const el = topSheet(); if (!el) return; $('.in', el).innerHTML = html; if (title) $('h2', el).textContent = title; $('.sheet-b', el).scrollTop = 0; }
+function closeSheet() { if (sheets.length) history.back(); }
+window.addEventListener('popstate', () => {
+  const s = sheets.pop();
+  if (s) { s.el.remove(); if (s.onClose) s.onClose(); }
+  if (!sheets.length) render();
+});
+
+// ---------- Hlavní obrazovky ----------
+let tab = 'home';
+let cardFilter = 'all', cardSearch = '';
+function render() {
+  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.v === tab));
+  $('#view').innerHTML = ({ home: vHome, cards: vCards, learn: vLearn, read: vRead, me: vMe })[tab]();
+}
+
+function vHome() {
+  const t = dstr(), d = S.daily && S.daily.date === t ? S.daily : null;
+  const st = streakNow(), known = knownCount();
+  const nextL = LESSONS.find(l => !S.lessons[l.id]);
+  const h = new Date().getHours();
+  const hello = h < 10 ? 'Dobré ráno' : h < 18 ? 'Krásný den' : 'Dobrý večer';
+  let daily;
+  if (d && d.open) {
+    const c = BY_ID[d.id];
+    daily = `<div class="row" style="align-items:flex-start;gap:14px">
+        <button data-a="card" data-id="${c.id}" style="width:40%;flex:none" aria-label="Zobrazit kartu ${esc(cardName(c))}">${cardEl(c, { rev: d.rev, eager: true })}</button>
+        <div class="grow"><h3>${esc(cardName(c))}${d.rev ? ' <span class="tag">obrácená</span>' : ''}</h3>
+        <p class="small">${c.kw.split(', ').slice(0, 3).map(k => `<span class="kw">${esc(k)}</span>`).join('')}</p>
+        <p class="small">${esc(d.rev ? c.rv : c.up)}</p></div></div>
+      <div class="gap"></div>
+      <div class="row wrap"><button class="btn sm ghost grow" data-a="card" data-id="${c.id}">Celá karta</button><button class="btn sm grow" data-a="dailyNote">Zapsat do deníku</button></div>
+      <p class="small muted center" style="margin-top:10px">Večer si vzpomeň, kde se karta během dne objevila.</p>`;
+  } else {
+    daily = `<div style="width:46%;margin:6px auto 12px"><button class="flip" id="dailyFlip" data-a="daily" style="width:100%;display:block" aria-label="Otočit kartu dne">
+        <div class="flip-in"><div class="b"><img src="img/back.webp" alt="Rub karty"></div><div class="f" id="dailyFront"></div></div></button></div>
+      <p class="center">Klepni na kartu a otoč si ji ✨</p>`;
+  }
+  return `
+    <div class="row"><div class="grow"><p class="muted small" style="margin:0">${hello} ✨</p><h1>Tarot</h1></div>
+      <div class="panel" style="margin:0;padding:8px 14px;border-radius:999px" title="Série dnů"><b style="color:var(--gold)">🔥 ${st}</b> <span class="small muted">${plural(st, 'den', 'dny', 'dní')}</span></div></div>
+    <section class="panel glow"><h2>🌙 Karta dne</h2><div class="gap"></div>${daily}</section>
+    <section class="panel"><div class="row" style="gap:16px">
+        <div class="ring" style="--p:${Math.round(known / 78 * 100)}"><b>${known}</b><span>ze 78 karet</span></div>
+        <div class="grow"><h3>Karty, které už umím</h3><p class="small muted">Kartu „umíš“, když ji v kvízu třikrát po sobě poznáš.</p></div></div>
+      <div class="gap"></div>
+      ${nextL ? `<button class="btn block" data-a="lesson" data-id="${nextL.id}">📖 Pokračovat v učení</button><div style="height:10px"></div>` : ''}
+      <button class="btn gold block" data-a="quizStart" data-mode="mix">🎯 Rychlý kvíz</button>
+      ${nextL ? `<p class="small muted" style="margin-top:10px">Další lekce: ${esc(nextL.title)}</p>` : `<p class="small muted" style="margin-top:10px">Všechny lekce máš hotové. Teď už jen procvičovat a vykládat! 🎓</p>`}
+    </section>
+    <section class="panel"><h3>🔮 Chceš se na něco zeptat?</h3><p class="small muted">Vylož si jednu nebo tři karty a zapiš si, co tě napadlo.</p><div class="gap"></div>
+      <button class="btn ghost block" data-a="readNew">Nový výklad</button></section>`;
+}
+
+function vCards() {
+  const q = cardSearch.trim().toLowerCase();
+  const list = groupCards(cardFilter).filter(c => !q || (cardName(c) + ' ' + c.kw).toLowerCase().includes(q));
+  return `<h1>Karty</h1><p class="muted small">Všech 78 karet. Klepni na kartu a přečti si o ní víc.</p>
+    <input type="search" id="search" placeholder="Hledat kartu nebo slovo (třeba láska)" value="${esc(cardSearch)}" aria-label="Hledat kartu" style="margin:10px 0">
+    <div class="chips">${GROUPS.map(g => `<button class="chip${cardFilter === g ? ' on' : ''}" data-a="filter" data-g="${g}">${esc(groupLabel(g))}</button>`).join('')}</div>
+    ${cardFilter !== 'all' && cardFilter !== 'major' ? `<p class="small" style="margin:0 0 10px">${suitOf(cardFilter).emoji} <b>${esc(suitName(cardFilter))}</b> – živel ${suitOf(cardFilter).element}: ${suitOf(cardFilter).theme}.</p>` : ''}
+    ${cardFilter === 'major' ? `<p class="small" style="margin:0 0 10px">🌟 <b>Velká arkána</b> – 22 karet o velkých životních tématech.</p>` : ''}
+    <div class="grid" id="cardGrid">${gridItems(list, 'card')}</div>
+    ${list.length ? '' : '<p class="center muted">Nic jsem nenašla. Zkus jiné slovo.</p>'}
+    <p class="small muted center" style="margin-top:18px"><span class="dot k" style="position:static;display:inline-flex">✓</span> umím &nbsp; <span class="dot l" style="position:static;display:inline-flex">•</span> učím se</p>`;
+}
+function gridItems(list, act) {
+  return list.map(c => {
+    const st = S.cards[c.id];
+    return `<button class="gitem" data-a="${act}" data-id="${c.id}">${st ? `<span class="dot ${isKnown(c.id) ? 'k' : 'l'}">${isKnown(c.id) ? '✓' : '•'}</span>` : ''}${cardEl(c)}<span class="nm">${esc(cardName(c))}</span></button>`;
+  }).join('');
+}
+
+function vLearn() {
+  const done = LESSONS.filter(l => S.lessons[l.id]).length;
+  const hard = hardCards().length;
+  return `<h1>Učení</h1>
+    <section class="panel"><div class="row"><h3 class="grow">📖 Lekce</h3><span class="small muted">${done} z ${LESSONS.length}</span></div>
+      <div class="bar" style="margin:10px 0 4px"><i style="width:${done / LESSONS.length * 100}%"></i></div>
+      ${LESSONS.map((l, i) => `<button class="lesson${S.lessons[l.id] ? ' done' : ''}" data-a="lesson" data-id="${l.id}"><span class="e">${l.emoji}</span><span class="grow"><span class="small muted">Lekce ${i + 1}</span><br><b>${esc(l.title)}</b></span>${S.lessons[l.id] ? '<span class="ok" aria-label="hotovo">✓</span>' : '<span class="muted">›</span>'}</button>`).join('')}
+    </section>
+    <section class="panel"><h3>🎯 Procvičování</h3><p class="small muted">Deset otázek. Karty, které ti nejdou, se budou vracet častěji.</p>
+      <label class="f" for="qscope">Které karty chceš procvičit?</label>
+      <select id="qscope">${GROUPS.map(g => `<option value="${g}"${quizScope === g ? ' selected' : ''}>${esc(groupLabel(g))} (${groupCards(g).length})</option>`).join('')}</select>
+      <div class="gap"></div>
+      <button class="btn block" data-a="quizStart" data-mode="img">🖼️ Poznej kartu podle obrázku</button><div style="height:10px"></div>
+      <button class="btn block" data-a="quizStart" data-mode="mean">💬 Vyber správný význam</button><div style="height:10px"></div>
+      <button class="btn gold block" data-a="quizStart" data-mode="mix">🎲 Všechno dohromady</button><div style="height:10px"></div>
+      <button class="btn ghost block" data-a="quizStart" data-mode="hard"${hard < 4 ? ' disabled' : ''}>🔁 Karty, které mi nejdou (${hard})</button>
+      ${hard < 4 ? '<p class="small muted center" style="margin-top:8px">Objeví se tu karty, ve kterých v kvízu chybuješ.</p>' : ''}
+    </section>`;
+}
+
+function vRead() {
+  return `<h1>Výklad</h1>
+    <section class="panel glow"><h3>🔮 Nový výklad</h3><p class="small muted">Na jednu kartu nebo na tři karty. Aplikace zamíchá za tebe, nebo zadáš karty, které sis vytáhla ze své sady.</p><div class="gap"></div>
+      <button class="btn block" data-a="readNew">Začít výklad</button></section>
+    <h2 style="margin-top:22px">📔 Deník výkladů</h2>
+    ${S.journal.length ? S.journal.map(j => `<button class="jentry" data-a="jopen" data-id="${j.id}">
+        <span class="thumbs">${j.cards.map(k => cardEl(BY_ID[k.id], { rev: k.rev })).join('')}</span>
+        <span class="grow"><span class="small muted">${niceDate(j.ts)} · ${esc(SPREADS[j.spread].name)}</span><br><b>${esc(j.question || 'Bez otázky')}</b>
+        ${j.notes ? `<br><span class="small muted">${esc(j.notes.slice(0, 70))}${j.notes.length > 70 ? '…' : ''}</span>` : ''}</span></button>`).join('')
+      : '<div class="panel center"><p style="font-size:2rem;margin:0">📔</p><p class="muted">Deník je zatím prázdný. Po prvním výkladu si sem uložíš otázku, karty i své poznámky.</p></div>'}`;
+}
+
+function vMe() {
+  const earned = BADGES.filter(b => S.badges[b[0]]).length;
+  const sel = (key, opts) => `<select data-name="${key}">${opts.map(([v, l]) => `<option value="${v}"${String(S.names[key]) === String(v) ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+  return `<h1>Můj postup</h1>
+    <section class="panel"><div class="stats">
+      <div class="stat"><b>🔥 ${streakNow()}</b><span class="small muted">dní v řadě</span></div>
+      <div class="stat"><b>${S.streak.best}</b><span class="small muted">nejdelší série</span></div>
+      <div class="stat"><b>${knownCount()}/78</b><span class="small muted">karet umím</span></div>
+      <div class="stat"><b>${S.quiz.correct}</b><span class="small muted">správných odpovědí</span></div>
+      <div class="stat"><b>${LESSONS.filter(l => S.lessons[l.id]).length}/${LESSONS.length}</b><span class="small muted">lekcí hotovo</span></div>
+      <div class="stat"><b>${S.journal.length}</b><span class="small muted">výkladů v deníku</span></div>
+    </div></section>
+    <section class="panel"><h3>Kolik karet už umím</h3>
+      ${GROUPS.slice(1).map(g => { const n = knownCount(g), all = groupCards(g).length; return `<div class="row small" style="margin-top:12px"><span class="grow">${esc(groupLabel(g))}</span><span class="muted">${n} z ${all}</span></div><div class="bar"><i style="width:${n / all * 100}%"></i></div>`; }).join('')}
+    </section>
+    <section class="panel"><div class="row"><h3 class="grow">Odznaky</h3><span class="small muted">${earned} z ${BADGES.length}</span></div><div class="gap"></div>
+      <div class="badges">${BADGES.map(b => `<div class="badge ${S.badges[b[0]] ? 'on' : 'off'}"><span class="e">${b[1]}</span>${esc(b[2])}</div>`).join('')}</div></section>
+    <section class="panel"><h3>Nastavení</h3>
+      <button class="switch${S.rev ? ' on' : ''}" data-a="toggleRev" role="switch" aria-checked="${S.rev}"><i></i><span><b>Obrácené karty</b><br><span class="small muted">Karta dne a výklady mohou vyjít i vzhůru nohama.</span></span></button>
+      <p style="margin-top:14px"><b>Názvy karet podle mé sady</b><br><span class="small muted">Jmenují se karty ve tvé sadě jinak? Vyber si svoje názvy.</span></p>
+      <label class="f">Barva země</label>${sel('p', [['pentakly', 'Pentakly'], ['mince', 'Mince'], ['disky', 'Disky']])}
+      <label class="f">Barva ohně</label>${sel('w', [['hole', 'Hole'], ['hulky', 'Hůlky']])}
+      ${Object.entries(MAJOR_VARIANTS).map(([id, v]) => `<label class="f">Karta ${ROMAN[+id.slice(1)]}</label>${sel(id, v.map((n, i) => [i, n]))}`).join('')}
+    </section>
+    <section class="panel"><h3>Záloha</h3><p class="small muted">Tvoje data jsou uložená jen v tomto telefonu. Zálohu si ulož třeba před výměnou telefonu.</p>
+      <div class="row wrap"><button class="btn sm ghost grow" data-a="export">⬇️ Uložit zálohu</button><button class="btn sm ghost grow" data-a="import">⬆️ Obnovit ze zálohy</button></div>
+      <div class="gap"></div><button class="btn sm danger block" data-a="wipe">Smazat všechna moje data</button></section>
+    <section class="panel"><h3>O aplikaci</h3>
+      <p class="small">Tarot – učební aplikace. Nic se nikam neodesílá: postup, deník i poznámky zůstávají jen v tomto zařízení. Aplikace funguje i bez internetu.</p>
+      <p class="small"><b>Obrázky karet</b><br>Sada Rider-Waite-Smith, kterou roku 1909 nakreslila Pamela Colman Smith (1878–1951) podle zadání A. E. Waita. Jde o volné dílo. Skeny původního vydání pocházejí z Wikimedia Commons (kategorie „Rider-Waite-Smith tarot deck (Geldard)“, označení Public domain) a byly převzaty z projektu <b>mixvlad/TarotCards</b> na GitHubu (licence MIT). Rub karet je vzor „Roses and Lilies“ z roku 1909, rovněž z Wikimedia Commons. Obrázky jsou oříznuté a zmenšené, anglické popisky nahrazují české názvy.</p>
+      <p class="small"><b>Významy karet</b><br>Všechny české texty jsou napsané nově pro tuto aplikaci. Pro kontrolu klíčových slov posloužil volný přehled významů z projektu <b>dariusk/corpora</b> na GitHubu (licence CC0).</p>
+      <p class="small muted">Tarot je pomůcka k zamyšlení a zábavě. Nenahrazuje radu lékaře, právníka ani finančního poradce.</p></section>`;
+}
+
+// ---------- Detail karty ----------
+function cardDetail(id, rev) {
+  const c = BY_ID[id];
+  if (!S.viewed[id]) { S.viewed[id] = 1; save(); }
+  const i = CARDS.indexOf(c), prev = CARDS[(i + 77) % 78], next = CARDS[(i + 1) % 78];
+  const su = c.major ? null : suitOf(c.suit), b = box(id), st = S.cards[id];
+  const place = c.major
+    ? `<p class="small">🌟 <b>Velká arkána</b>, karta číslo ${ROMAN[c.num]}. Mluví o velkém životním tématu.</p>`
+    : `<p class="small">${su.emoji} <b>${esc(suitName(c.suit))}</b> – živel ${su.element}: ${su.theme}.</p>
+       <p class="small">${c.num <= 10 ? '🔢' : '👑'} <b>${esc(RANKS[c.num - 1])}</b> – ${NUMBER_MEANING[c.num - 1]}.</p>`;
+  return `<div style="width:64%;margin:0 auto" id="bigCard">${cardEl(c, { rev, eager: true })}</div>
+    <div class="center" style="margin:14px 0 4px"><h1>${esc(cardName(c))}</h1></div>
+    <div class="center"><button class="btn sm ghost" data-a="spin">🔄 Otočit kartu</button></div>
+    <div class="panel"><h3>Klíčová slova</h3><p>${c.kw.split(', ').map(k => `<span class="kw">${esc(k)}</span>`).join('')}</p></div>
+    <div class="panel"><h3>⬆️ Vzpřímená karta</h3><p>${esc(c.up)}</p></div>
+    <div class="panel"><h3>⬇️ Obrácená karta</h3><p>${esc(c.rv)}</p></div>
+    <div class="panel"><h3>🔍 Co je na obrázku</h3><p>${esc(c.sym)}</p></div>
+    <div class="panel"><h3>Kam karta patří</h3>${place}</div>
+    <div class="panel"><h3>Jak ji umím</h3><p style="font-size:1.4rem;letter-spacing:4px;margin:6px 0">${'★'.repeat(Math.min(b, 3))}<span style="opacity:.25">${'★'.repeat(3 - Math.min(b, 3))}</span></p>
+      <p class="small muted">${!st ? 'Tuhle kartu jsi v kvízu ještě neměla.' : isKnown(id) ? 'Tuhle kartu už umíš. 🎉' : 'Ještě ji procvičuj – tři správné odpovědi po sobě a je tvoje.'}</p></div>
+    <div class="row"><button class="btn sm ghost grow" data-a="cardGo" data-id="${prev.id}">← ${esc(cardName(prev))}</button><button class="btn sm ghost grow" data-a="cardGo" data-id="${next.id}">${esc(cardName(next))} →</button></div>`;
+}
+
+// ---------- Lekce ----------
+let L = null;
+function lessonHTML() {
+  const l = L.lesson, n = LESSONS.indexOf(l);
+  const allOk = L.solved.every(Boolean);
+  return `<p class="center" style="font-size:3rem;margin:0">${l.emoji}</p><h1 class="center">${esc(l.title)}</h1><p class="center muted">${esc(l.intro)}</p>
+    ${l.parts.map(p => `<div class="panel"><h3>${esc(p.h)}</h3><p>${p.t}</p>${p.c ? `<div class="cardrow">${p.c.map(id => `<button data-a="card" data-id="${id}" aria-label="${esc(cardName(BY_ID[id]))}">${cardEl(BY_ID[id])}</button>`).join('')}</div><p class="small muted center">Klepnutím si kartu prohlédneš.</p>` : ''}</div>`).join('')}
+    <h2 style="margin-top:24px">✏️ Malý test</h2><p class="small muted">Když se spleteš, zkus to znovu.</p>
+    ${l.quiz.map((q, qi) => `<div class="panel"><p><b>${qi + 1}. ${esc(q.q)}</b></p>${q.o.map((o, oi) => `<button class="opt${L.solved[qi] && oi === q.a ? ' good' : ''}${L.wrong[qi + '-' + oi] ? ' bad' : ''}" data-a="lq" data-q="${qi}" data-o="${oi}">${esc(o)}</button>`).join('')}</div>`).join('')}
+    ${allOk ? `<div class="panel glow center"><p style="font-size:2.4rem;margin:0">🎉</p><h3>Lekce ${n + 1} je hotová!</h3><div class="gap"></div>
+      ${LESSONS[n + 1] ? `<button class="btn block" data-a="lessonNext" data-id="${LESSONS[n + 1].id}">Další lekce →</button><div style="height:10px"></div>` : ''}
+      <button class="btn ghost block" data-a="back">Zpět na přehled</button></div>` : ''}`;
+}
+function startLesson(id, replace) {
+  const lesson = LESSONS.find(l => l.id === id);
+  L = { lesson, solved: lesson.quiz.map(() => false), wrong: {} };
+  const title = 'Lekce ' + (LESSONS.indexOf(lesson) + 1);
+  if (replace) setSheet(lessonHTML(), title); else openSheet(title, lessonHTML());
+}
+
+// ---------- Kvíz ----------
+let quizScope = 'all';
+let Q = null;
+const hardCards = () => CARDS.filter(c => { const s = S.cards[c.id]; return s && s.bad > 0 && s.box < 3; });
+function weight(c) { const s = S.cards[c.id]; return s ? 1 + (5 - s.box) * 1.2 + Math.max(0, s.bad - s.ok) * 1.5 : 3.5; }
+function pickWeighted(pool, n) {
+  const items = pool.map(c => ({ c, w: weight(c) })), out = [];
+  while (out.length < n && items.length) {
+    let t = Math.random() * items.reduce((a, b) => a + b.w, 0), i = 0;
+    for (; i < items.length - 1; i++) { t -= items[i].w; if (t <= 0) break; }
+    out.push(items.splice(i, 1)[0].c);
+  }
+  return out;
+}
+function distractors(c) {
+  const same = shuffle(CARDS.filter(x => x !== c && groupOf(x) === groupOf(c))).slice(0, 2);
+  const other = shuffle(CARDS.filter(x => x !== c && !same.includes(x))).slice(0, 1);
+  return same.concat(other);
+}
+function startQuiz(mode) {
+  const pool = mode === 'hard' ? hardCards() : groupCards(quizScope);
+  if (pool.length < 4) { toast('Na tohle procvičování zatím nemáš dost karet.'); return; }
+  const cards = shuffle(pickWeighted(pool, Math.min(10, pool.length)));
+  const types = mode === 'img' ? ['img'] : mode === 'mean' ? ['mean'] : ['img', 'mean', 'find'];
+  Q = { i: 0, score: 0, miss: [], answered: null,
+    qs: cards.map(c => ({ c, type: types[rnd(types.length)], opts: shuffle([c].concat(distractors(c))) })) };
+  openSheet('Kvíz', quizHTML(), () => { Q = null; });
+}
+function quizHTML() {
+  if (Q.i >= Q.qs.length) return quizEndHTML();
+  const q = Q.qs[Q.i], c = q.c, a = Q.answered;
+  const mark = o => a == null ? '' : o === c ? ' good' : (a === o ? ' bad' : '');
+  let body;
+  if (q.type === 'img') {
+    body = `<h2 class="center">Která je to karta?</h2><div class="qcard">${cardEl(c, { hide: a == null, eager: true })}</div>
+      ${q.opts.map(o => `<button class="opt${mark(o)}" data-a="qa" data-id="${o.id}">${esc(cardName(o))}</button>`).join('')}`;
+  } else if (q.type === 'mean') {
+    body = `<h2 class="center">Co znamená ${esc(cardName(c))}?</h2><div class="qcard" style="max-width:44%">${cardEl(c, { eager: true })}</div>
+      ${q.opts.map(o => `<button class="opt${mark(o)}" data-a="qa" data-id="${o.id}">${esc(o.kw)}</button>`).join('')}`;
+  } else {
+    body = `<h2 class="center">Která karta znamená…</h2><p class="center">${c.kw.split(', ').map(k => `<span class="kw">${esc(k)}</span>`).join('')}</p>
+      <div class="optgrid">${q.opts.map(o => `<button class="opt${mark(o)}" data-a="qa" data-id="${o.id}">${cardEl(o, { eager: true })}${esc(cardName(o))}</button>`).join('')}</div>`;
+  }
+  const fb = a == null ? '' : `<div class="fb ${a === c ? 'good' : 'bad'}"><b>${a === c ? ['Správně! ✨', 'Výborně! 🌟', 'Přesně tak! 💜'][rnd(3)] : 'Tentokrát ne. Správně je ' + esc(cardName(c)) + '.'}</b><p class="small" style="margin-bottom:0">${esc(c.up)}</p></div>
+      <button class="btn block" data-a="qnext">${Q.i + 1 < Q.qs.length ? 'Další otázka →' : 'Zobrazit výsledek'}</button>`;
+  return `<div class="row small muted"><span class="grow">Otázka ${Q.i + 1} z ${Q.qs.length}</span><span>✓ ${Q.score}</span></div>
+    <div class="bar" style="margin:6px 0 16px"><i style="width:${(Q.i + (a != null ? 1 : 0)) / Q.qs.length * 100}%"></i></div>${body}${fb}`;
+}
+function quizAnswer(id) {
+  if (!Q || Q.answered != null) return;
+  const q = Q.qs[Q.i], c = q.c, picked = BY_ID[id], ok = picked === c;
+  Q.answered = picked;
+  const s = S.cards[c.id] || (S.cards[c.id] = { box: 0, ok: 0, bad: 0 });
+  if (ok) { s.box = Math.min(5, s.box + 1); s.ok++; Q.score++; S.quiz.correct++; } else { s.box = Math.max(0, s.box - 2); s.bad++; Q.miss.push(c); }
+  S.quiz.total++;
+  save();
+  const sb = $('.sheet-b', topSheet()), y = sb.scrollTop;
+  $('.in', topSheet()).innerHTML = quizHTML();
+  sb.scrollTop = y;
+  const btn = $('[data-a="qnext"]', topSheet()); if (btn) btn.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+function quizEndHTML() {
+  const n = Q.qs.length, p = Q.score / n;
+  const msg = p === 1 ? ['🏆', 'Bez jediné chyby!', 'Tohle byla jízda. Karty tě poslouchají.'] : p >= .8 ? ['🌟', 'Skvělá práce!', 'Většinu karet už máš v malíčku.'] : p >= .5 ? ['💜', 'Dobře to jde!', 'Každé kolo je znát. Zkus to ještě jednou.'] : ['🌱', 'Každý začátek je těžký', 'Nevadí – karty, které ti nešly, se vrátí a příště to půjde líp.'];
+  return `<div class="center"><p style="font-size:4rem;margin:0">${msg[0]}</p><h1>${msg[1]}</h1><p style="font-size:1.3rem"><b style="color:var(--gold)">${Q.score} z ${n}</b> správně</p><p class="muted">${msg[2]}</p></div>
+    ${Q.miss.length ? `<div class="panel"><h3>Tyhle karty si ještě zopakuj</h3><div class="gap"></div><div class="grid">${gridItems(Q.miss, 'card')}</div></div>` : ''}
+    <button class="btn block" data-a="quizAgain">Ještě jedno kolo</button><div style="height:10px"></div><button class="btn ghost block" data-a="back">Hotovo</button>`;
+}
+function quizFinish() {
+  S.quiz.rounds++;
+  if (Q.score === Q.qs.length) S.quiz.perfect++;
+  markActive(); save();
+  setSheet(quizHTML());
+  if (Q.score / Q.qs.length >= .8) confetti();
+  checkBadges();
+}
+
+// ---------- Výklad ----------
+const SPREADS = {
+  one: { name: 'Jedna karta', pos: [['Odpověď', 'Co ti karta k otázce říká']] },
+  ppf: { name: 'Minulost – přítomnost – budoucnost', pos: [['Minulost', 'Co k situaci vedlo'], ['Přítomnost', 'Kde stojíš teď'], ['Budoucnost', 'Kam věci míří']] },
+  sor: { name: 'Situace – překážka – rada', pos: [['Situace', 'O co doopravdy jde'], ['Překážka', 'Co ti stojí v cestě'], ['Rada', 'Co s tím můžeš udělat']] },
+  daily: { name: 'Karta dne', pos: [['Karta dne', 'Téma dnešního dne']] },
+};
+let R = null, pickSlot = -1, pickFilter = 'all';
+function readSetupHTML() {
+  const sp = (k, e, d) => `<button class="lesson${R.spread === k ? ' done' : ''}" data-a="rSpread" data-k="${k}" aria-pressed="${R.spread === k}"><span class="e">${e}</span><span class="grow"><b>${esc(SPREADS[k].name)}</b><br><span class="small muted">${d}</span></span>${R.spread === k ? '<span class="ok">✓</span>' : ''}</button>`;
+  return `<h2>1. Na co se chceš zeptat?</h2>
+    <textarea id="rq" style="min-height:76px;margin-top:8px" placeholder="Například: Na co se mám teď zaměřit?" aria-label="Otázka">${esc(R.question)}</textarea>
+    <p class="small muted">Nejlépe fungují otevřené otázky: „Co mi pomůže…“, „Jak mám…“, „Na co si dát pozor…“. Otázku můžeš i vynechat.</p>
+    <h2 style="margin-top:18px">2. Vyber rozložení</h2>
+    ${sp('one', '☝️', 'Rychlá odpověď nebo rada. Ideální pro začátek.')}
+    ${sp('ppf', '⏳', 'Tři karty: jak se situace vyvíjí v čase.')}
+    ${sp('sor', '🧭', 'Tři karty: když potřebuješ poradit, co dělat.')}
+    <h2 style="margin-top:18px">3. Jak vytáhneme karty?</h2>
+    <button class="switch${R.manual ? ' on' : ''}" data-a="rManual" role="switch" aria-checked="${R.manual}"><i></i><span><b>Mám vlastní karty</b><br><span class="small muted">Zamíchám si svoji sadu a vytažené karty sem zadám.</span></span></button>
+    <button class="switch${R.rev ? ' on' : ''}" data-a="rRev" role="switch" aria-checked="${R.rev}"><i></i><span><b>Obrácené karty</b><br><span class="small muted">Karty mohou vyjít i vzhůru nohama.</span></span></button>
+    <div class="gap"></div><button class="btn block" data-a="rGo">${R.manual ? 'Zadat karty' : '🔮 Zamíchat a vyložit'}</button>`;
+}
+function readTips() {
+  const cs = R.cards.map(k => BY_ID[k.id]), n = cs.length, tips = [];
+  const maj = cs.filter(c => c.major).length;
+  if (n === 1) {
+    const c = cs[0];
+    tips.push('Nejdřív se dívej jen na obrázek. Co se na něm děje? Jakou má náladu?');
+    if (c.major) tips.push('Je to <b>velká arkána</b> – karta mluví o důležitém tématu, ne o drobnosti.');
+    else tips.push(`Barva <b>${esc(suitName(c.suit))}</b> (${suitOf(c.suit).element}) říká, že jde o: ${suitOf(c.suit).theme}.`, `<b>${esc(RANKS[c.num - 1])}</b> znamená: ${NUMBER_MEANING[c.num - 1]}.`);
+    tips.push('Zkus kartu spojit se svou otázkou jednou větou.');
+  } else {
+    if (maj === n) tips.push('<b>Samá velká arkána</b> – jde o zásadní životní období. Ber výklad vážně.');
+    else if (maj) tips.push(`<b>${maj}× velká arkána</b> (${cs.filter(c => c.major).map(c => esc(cardName(c))).join(', ')}) – tam je jádro výkladu, tyhle karty mají největší váhu.`);
+    else tips.push('<b>Žádná velká arkána</b> – jde o běžné, každodenní věci, které máš ve svých rukou.');
+    SUITS.forEach(su => { const k = cs.filter(c => c.suit === su.id).length; if (k >= 2) tips.push(`<b>Převažují ${esc(suitName(su.id).toLowerCase())}</b> (${su.element}) – výklad se točí hlavně kolem: ${su.theme}.`); });
+    const nums = {}; cs.filter(c => !c.major && c.num <= 10).forEach(c => (nums[c.num] = (nums[c.num] || 0) + 1));
+    Object.entries(nums).forEach(([num, k]) => { if (k >= 2) tips.push(`<b>Stejné číslo ${k}×</b> (${esc(RANKS[num - 1].toLowerCase())}) – jeho téma je silné: ${NUMBER_MEANING[num - 1]}.`); });
+    const court = cs.filter(c => !c.major && c.num > 10).length;
+    if (court >= 2) tips.push('<b>Více dvorních karet</b> – ve hře je víc lidí, nebo víc tvých vlastních rolí.');
+    const rv = R.cards.filter(k => k.rev).length;
+    if (rv) tips.push(`<b>${rv}× obrácená karta</b> – tam je energie zadržená, přehnaná, nebo se odehrává uvnitř.`);
+    const w = cs.map((c, i) => '„' + esc((R.cards[i].rev ? 'zablokované: ' : '') + c.kw.split(', ')[0]) + '“');
+    const lead = R.spread === 'sor' ? ['Jde o', 'v cestě stojí', 'pomůže'] : ['Nejdřív', 'teď', 'potom'];
+    tips.push(`Zkus z karet složit jeden příběh. Kostra může být: <i>${lead[0]}: ${w[0]} → ${lead[1]}: ${w[1]} → ${lead[2]}: ${w[2]}.</i> A teď to řekni vlastními slovy jako jednu větu.`);
+  }
+  return tips;
+}
+function readHTML() {
+  const sp = SPREADS[R.spread], all = R.cards.every(k => k && k.id && k.open);
+  const slots = sp.pos.map((p, i) => {
+    const k = R.cards[i];
+    let inner;
+    if (R.manual && !(k && k.id)) inner = `<button class="pick" data-a="rPick" data-i="${i}" aria-label="Vybrat kartu: ${esc(p[0])}">＋</button>`;
+    else {
+      const c = BY_ID[k.id];
+      inner = `<button class="flip${k.open ? ' open' : ''}" data-a="rFlip" data-i="${i}" style="width:100%;display:block" aria-label="${k.open ? esc(cardName(c)) : 'Otočit kartu'}"><div class="flip-in"><div class="b"><img src="img/back.webp" alt="Rub karty"></div><div class="f">${k.open ? cardEl(c, { rev: k.rev, eager: true }) : ''}</div></div></button>`;
+    }
+    return `<div class="pos"><div class="lbl">${esc(p[0])}</div>${inner}${k && k.id && k.open ? `<div style="margin-top:6px"><b>${esc(cardName(BY_ID[k.id]))}</b>${k.rev ? '<br><span class="tag">obrácená</span>' : ''}</div>` : ''}</div>`;
+  }).join('');
+  const details = R.cards.map((k, i) => {
+    if (!(k && k.id && k.open)) return '';
+    const c = BY_ID[k.id];
+    return `<div class="panel"><div class="row"><div class="grow"><span class="small" style="color:var(--gold);font-weight:700">${esc(sp.pos[i][0])}</span> <span class="small muted">· ${esc(sp.pos[i][1])}</span><h3>${esc(cardName(c))}${k.rev ? ' <span class="tag">obrácená</span>' : ''}</h3></div>
+      ${R.manual ? `<button class="btn sm ghost" data-a="rPick" data-i="${i}">Změnit</button>` : ''}</div>
+      <p class="small">${c.kw.split(', ').map(x => `<span class="kw">${esc(x)}</span>`).join('')}</p><p>${esc(k.rev ? c.rv : c.up)}</p>
+      <div class="row wrap"><button class="btn sm ghost" data-a="card" data-id="${c.id}" data-rev="${k.rev ? 1 : ''}">Celá karta</button>${R.manual && R.rev ? `<button class="btn sm ghost" data-a="rTurn" data-i="${i}">🔄 ${k.rev ? 'Je vzpřímená' : 'Je obrácená'}</button>` : ''}</div></div>`;
+  }).join('');
+  return `${R.question ? `<p class="center"><span class="muted small">Otázka</span><br><b>${esc(R.question)}</b></p>` : ''}
+    <div class="spread${sp.pos.length === 1 ? ' one' : ''}">${slots}</div>
+    ${all ? '' : `<p class="center muted">${R.manual ? 'Klepni na ＋ a vyber kartu, kterou sis vytáhla.' : 'Klepni na kartu a otoč ji. Ber to pomalu, jednu po druhé.'}</p>`}
+    ${details}
+    ${all ? `<div class="panel glow"><h3>💡 Jak karty číst ${sp.pos.length > 1 ? 'dohromady' : ''}</h3><ul class="tips">${readTips().map(t => `<li>${t}</li>`).join('')}</ul></div>
+      <label class="f" for="rnotes">Moje poznámky</label><textarea id="rnotes" placeholder="Co tě u karet napadlo? Jak výkladu rozumíš?">${esc(R.notes)}</textarea>
+      <div class="gap"></div><button class="btn gold block" data-a="rSave">📔 Uložit do deníku</button>` : ''}`;
+}
+function drawCards(n, useRev) { return shuffle(CARDS).slice(0, n).map(c => ({ id: c.id, rev: useRev && Math.random() < .3, open: false })); }
+function pickerHTML() {
+  const used = R.cards.filter((k, i) => k && k.id && i !== pickSlot).map(k => k.id);
+  return `<p class="muted small">Vyber kartu pro pozici <b>${esc(SPREADS[R.spread].pos[pickSlot][0])}</b>.</p>
+    <div class="chips">${GROUPS.map(g => `<button class="chip${pickFilter === g ? ' on' : ''}" data-a="pFilter" data-g="${g}">${esc(groupLabel(g))}</button>`).join('')}</div>
+    <div class="grid">${gridItems(groupCards(pickFilter).filter(c => !used.includes(c.id)), 'pChoose')}</div>`;
+}
+
+// ---------- Deník ----------
+function journalHTML(j) {
+  const sp = SPREADS[j.spread];
+  return `<p class="muted small center">${niceDate(j.ts)} · ${esc(sp.name)}</p><h1 class="center">${esc(j.question || 'Bez otázky')}</h1>
+    <div class="spread${j.cards.length === 1 ? ' one' : ''}">${j.cards.map((k, i) => `<div class="pos"><div class="lbl">${esc(sp.pos[i][0])}</div><button data-a="card" data-id="${k.id}" data-rev="${k.rev ? 1 : ''}" style="width:100%;display:block">${cardEl(BY_ID[k.id], { rev: k.rev })}</button><div style="margin-top:6px"><b>${esc(cardName(BY_ID[k.id]))}</b>${k.rev ? '<br><span class="tag">obrácená</span>' : ''}</div></div>`).join('')}</div>
+    ${j.cards.map((k, i) => `<div class="panel"><span class="small" style="color:var(--gold);font-weight:700">${esc(sp.pos[i][0])}</span><h3>${esc(cardName(BY_ID[k.id]))}</h3><p class="small">${esc(k.rev ? BY_ID[k.id].rv : BY_ID[k.id].up)}</p></div>`).join('')}
+    <label class="f" for="jnotes">Moje poznámky</label><textarea id="jnotes" placeholder="Co tě u karet napadlo? Jak to nakonec dopadlo?">${esc(j.notes)}</textarea>
+    <div class="gap"></div><button class="btn block" data-a="jSave" data-id="${j.id}">Uložit poznámky</button><div style="height:10px"></div>
+    <button class="btn danger block" data-a="jDel" data-id="${j.id}">Smazat výklad</button>`;
+}
+function addJournal(spread, question, cards, notes) {
+  const j = { id: 'j' + Date.now().toString(36) + rnd(1000), ts: Date.now(), spread, question: question.trim().slice(0, 300), cards: cards.map(k => ({ id: k.id, rev: !!k.rev })), notes: notes.trim().slice(0, 5000) };
+  S.journal.unshift(j); markActive(); save();
+  return j;
+}
+
+// ---------- Akce (klepnutí) ----------
+const A = {
+  tab(el) { tab = el.dataset.v; render(); window.scrollTo(0, 0); },
+  back() { closeSheet(); },
+  partyOk() { $('.party').remove(); nextParty(); },
+  card(el) { openSheet('Karta', cardDetail(el.dataset.id, !!el.dataset.rev)); },
+  cardGo(el) { setSheet(cardDetail(el.dataset.id)); },
+  spin() { $('#bigCard .tc').classList.toggle('rev'); },
+  filter(el) { cardFilter = el.dataset.g; render(); },
+
+  daily() {
+    const flip = $('#dailyFlip'); if (!flip || flip.classList.contains('open')) return;
+    const recent = S.dailyLog.slice(0, 20).map(x => x.id);
+    const pool = CARDS.filter(c => !recent.includes(c.id));
+    const c = pool[rnd(pool.length)], rev = S.rev && Math.random() < .25;
+    S.daily = { date: dstr(), id: c.id, rev, open: true };
+    S.dailyLog.unshift({ date: dstr(), id: c.id }); S.dailyLog = S.dailyLog.slice(0, 60);
+    markActive(); save();
+    $('#dailyFront').innerHTML = cardEl(c, { rev, eager: true });
+    flip.classList.add('open');
+    setTimeout(() => { if (tab === 'home' && !sheets.length) render(); checkBadges(); }, 1100);
+  },
+  dailyNote() {
+    const d = S.daily; if (!d) return;
+    let j = S.journal.find(x => x.spread === 'daily' && dstr(new Date(x.ts)) === d.date);
+    if (!j) { j = addJournal('daily', 'Karta dne', [d], ''); checkBadges(); }
+    openSheet('Deník', journalHTML(j));
+  },
+
+  lesson(el) { startLesson(el.dataset.id); },
+  lessonNext(el) { startLesson(el.dataset.id, true); },
+  lq(el) {
+    const qi = +el.dataset.q, oi = +el.dataset.o, l = L.lesson;
+    if (L.solved[qi]) return;
+    if (oi === l.quiz[qi].a) L.solved[qi] = true; else L.wrong[qi + '-' + oi] = true;
+    const done = L.solved.every(Boolean), first = done && !S.lessons[l.id];
+    if (done) { S.lessons[l.id] = S.lessons[l.id] || dstr(); markActive(); save(); }
+    const sb = $('.sheet-b', topSheet()), y = sb.scrollTop;
+    $('.in', topSheet()).innerHTML = lessonHTML(); sb.scrollTop = y;
+    if (done) { sb.scrollTo({ top: sb.scrollHeight, behavior: 'smooth' }); if (first) { confetti(); checkBadges(); } }
+  },
+
+  quizStart(el) { const sc = $('#qscope'); if (sc) quizScope = sc.value; else if (el.dataset.mode === 'mix' && tab === 'home') quizScope = 'all'; startQuiz(el.dataset.mode); },
+  qa(el) { quizAnswer(el.dataset.id); },
+  qnext() { Q.i++; Q.answered = null; if (Q.i >= Q.qs.length) quizFinish(); else setSheet(quizHTML()); },
+  quizAgain() { const pool = groupCards(quizScope); const cards = shuffle(pickWeighted(pool, Math.min(10, pool.length))); Q = { i: 0, score: 0, miss: [], answered: null, qs: cards.map(c => ({ c, type: ['img', 'mean', 'find'][rnd(3)], opts: shuffle([c].concat(distractors(c))) })) }; setSheet(quizHTML()); },
+
+  readNew() { R = { spread: 'one', question: '', rev: S.rev, manual: false, cards: [], notes: '', step: 'setup' }; openSheet('Nový výklad', readSetupHTML(), () => { if (sheets.length === 0) R = null; }); },
+  rKeep() { const q = $('#rq'); if (q) R.question = q.value; },
+  rSpread(el) { A.rKeep(); R.spread = el.dataset.k; keepScroll(readSetupHTML); },
+  rManual() { A.rKeep(); R.manual = !R.manual; keepScroll(readSetupHTML); },
+  rRev() { A.rKeep(); R.rev = !R.rev; keepScroll(readSetupHTML); },
+  rGo() {
+    A.rKeep(); R.question = R.question.trim();
+    const n = SPREADS[R.spread].pos.length;
+    R.cards = R.manual ? Array.from({ length: n }, () => null) : drawCards(n, R.rev);
+    R.step = 'read'; setSheet(readHTML(), SPREADS[R.spread].name);
+  },
+  rFlip(el) {
+    const k = R.cards[+el.dataset.i];
+    if (k.open) { openSheet('Karta', cardDetail(k.id, k.rev)); return; }
+    k.open = true; A.rNotes();
+    $('.f', el).innerHTML = cardEl(BY_ID[k.id], { rev: k.rev, eager: true }); el.classList.add('open');
+    setTimeout(() => { if (R && topSheet() && $('.spread', topSheet())) keepScroll(readHTML); }, 850);
+  },
+  rNotes() { const t = $('#rnotes'); if (t) R.notes = t.value; },
+  rPick(el) { A.rNotes(); pickSlot = +el.dataset.i; pickFilter = 'all'; openSheet('Vybrat kartu', pickerHTML(), () => { if (R && topSheet()) setSheet(readHTML()); }); },
+  pFilter(el) { pickFilter = el.dataset.g; setSheet(pickerHTML()); },
+  pChoose(el) { const old = R.cards[pickSlot]; R.cards[pickSlot] = { id: el.dataset.id, rev: old ? old.rev : false, open: true }; closeSheet(); },
+  rTurn(el) { A.rNotes(); const k = R.cards[+el.dataset.i]; k.rev = !k.rev; keepScroll(readHTML); },
+  rSave() {
+    A.rNotes();
+    addJournal(R.spread, R.question, R.cards, R.notes);
+    R = null; tab = 'read'; closeSheet();
+    setTimeout(() => { toast('Uloženo do deníku 📔'); confetti(); checkBadges(); }, 80);
+  },
+
+  jopen(el) { const j = S.journal.find(x => x.id === el.dataset.id); if (j) openSheet('Deník', journalHTML(j)); },
+  jSave(el) { const j = S.journal.find(x => x.id === el.dataset.id); if (!j) return; j.notes = $('#jnotes').value.trim().slice(0, 5000); save(); toast('Poznámky uloženy ✓'); },
+  jDel(el) { if (!confirm('Opravdu smazat tento výklad z deníku? Nejde to vrátit.')) return; S.journal = S.journal.filter(x => x.id !== el.dataset.id); save(); closeSheet(); setTimeout(() => toast('Výklad smazán'), 80); },
+
+  toggleRev() { S.rev = !S.rev; save(); render(); },
+  export() {
+    const blob = new Blob([JSON.stringify({ app: 'tarot', exported: new Date().toISOString(), state: S }, null, 1)], { type: 'application/json' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `tarot-zaloha-${dstr()}.json`;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    toast('Záloha uložena do stažených souborů');
+  },
+  import() { $('#importFile').click(); },
+  wipe() {
+    if (!confirm('Opravdu smazat všechna data? Zmizí postup, odznaky i celý deník. Nejde to vrátit.')) return;
+    localStorage.removeItem(KEY); S = DEF(); render(); toast('Vše smazáno');
+  },
+};
+function keepScroll(fn) { const sb = $('.sheet-b', topSheet()), y = sb.scrollTop; $('.in', topSheet()).innerHTML = fn(); sb.scrollTop = y; }
+
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-a]');
+  if (!el || el.disabled) return;
+  const fn = A[el.dataset.a];
+  if (fn) fn(el);
+});
+document.addEventListener('input', e => {
+  if (e.target.id === 'search') {
+    cardSearch = e.target.value;
+    const q = cardSearch.trim().toLowerCase();
+    $('#cardGrid').innerHTML = gridItems(groupCards(cardFilter).filter(c => !q || (cardName(c) + ' ' + c.kw).toLowerCase().includes(q)), 'card');
+  }
+});
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (t.dataset.name) { const k = t.dataset.name; S.names[k] = /^\d+$/.test(t.value) ? +t.value : t.value; save(); toast('Názvy karet upraveny ✓'); render(); }
+  if (t.id === 'qscope') quizScope = t.value;
+  if (t.id === 'importFile' && t.files[0]) {
+    const fr = new FileReader();
+    fr.onload = () => {
+      try {
+        const d = JSON.parse(fr.result);
+        if (!d || d.app !== 'tarot' || !d.state || d.state.v !== 1) throw new Error('bad');
+        if (!confirm('Obnovit data ze zálohy? Současná data v aplikaci se přepíšou.')) return;
+        localStorage.setItem(KEY, JSON.stringify(d.state)); S = load(); sanitize(); save(); render(); toast('Záloha obnovena ✓');
+      } catch (err) { toast('Tento soubor není záloha z aplikace Tarot.'); }
+      t.value = '';
+    };
+    fr.readAsText(t.files[0]);
+  }
+});
+
+// Pojistka: po obnovení ze zálohy nebo poškození dat vyřadí záznamy, které by aplikaci shodily.
+function sanitize() {
+  const obj = x => x && typeof x === 'object' && !Array.isArray(x);
+  for (const k of ['cards', 'viewed', 'lessons', 'badges']) if (!obj(S[k])) S[k] = {};
+  for (const id of Object.keys(S.cards)) { const c = S.cards[id]; if (!BY_ID[id] || !obj(c)) delete S.cards[id]; else { c.box = Math.max(0, Math.min(5, +c.box || 0)); c.ok = +c.ok || 0; c.bad = +c.bad || 0; } }
+  S.journal = (Array.isArray(S.journal) ? S.journal : []).filter(j => obj(j) && SPREADS[j.spread] && Array.isArray(j.cards) && j.cards.length === SPREADS[j.spread].pos.length && j.cards.every(k => obj(k) && BY_ID[k.id]))
+    .map(j => ({ id: String(j.id), ts: +j.ts || Date.now(), spread: j.spread, question: String(j.question || ''), cards: j.cards.map(k => ({ id: k.id, rev: !!k.rev })), notes: String(j.notes || '') }));
+  S.dailyLog = (Array.isArray(S.dailyLog) ? S.dailyLog : []).filter(x => obj(x) && BY_ID[x.id]);
+  if (!obj(S.daily) || !BY_ID[S.daily.id]) S.daily = null;
+  S.rev = !!S.rev;
+  for (const k of ['cur', 'best']) S.streak[k] = +S.streak[k] || 0;
+  S.streak.last = String(S.streak.last || '');
+  for (const k of ['rounds', 'correct', 'total', 'perfect']) S.quiz[k] = +S.quiz[k] || 0;
+}
+sanitize();
+render();
+if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
