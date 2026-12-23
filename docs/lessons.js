@@ -141,6 +141,7 @@ const LESSONS = [
       { h: 'Čti je jako příběh', t: 'Polož si otázku: <b>Jak se z první karty stala druhá a z druhé třetí?</b> Jde nálada nahoru, nebo dolů? Zkus celý výklad říct jednou větou, jako bys vyprávěla pohádku: „Nejdřív… teď… a potom…“' },
       { h: 'Příklad', t: 'Pětka pohárů → Poustevník → Hvězda. „Po zklamání (Pětka pohárů) jsem se stáhla do sebe a přemýšlím (Poustevník). Čeká mě nová naděje a klid (Hvězda).“', c: ['c05', 'm09', 'm17'] },
       { h: 'Čeho si všímat', t: '• <b>Velká arkána</b> – čím víc jich je, tím důležitější téma.<br>• <b>Převaha jedné barvy</b> – hodně pohárů = jde o city, hodně mečů = hodně přemýšlení.<br>• <b>Stejná čísla</b> – dvě esa = silný nový začátek.<br>• <b>Kam se postavy dívají</b> – k sobě, nebo od sebe?' },
+      { h: 'Souhrn výkladu', t: 'Když otočíš všechny karty, ukáže ti aplikace pod rozložením <b>📜 Souhrn výkladu</b> – pár vět, které karty spojí do jedné odpovědi. Je to pomůcka složená z připravených vět, žádné kouzlo: tvoji situaci aplikace nezná. <b>Tvoje vlastní slova a poznámky jsou cennější.</b> Zkus si proto shrnutí nejdřív říct sama, jednou nebo dvěma větami, a teprve potom ho porovnej se souhrnem.' },
       { h: 'Dobré zvyky', t: 'Vykládej v klidu a nevykládej na stejnou otázku pořád dokola. Karty jsou pomůcka k zamyšlení – rozhodnutí je vždy na tobě. O zdraví, právu a penězích se raď s odborníky.' },
     ],
     quiz: [

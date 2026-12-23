@@ -416,7 +416,16 @@ function quizFinish() {
 //            napříč přes jinou kartu; nonum = pozice se nečíslují; max = největší šířka obrázku v bodech
 //   guide  – návod, v jakém pořadí karty číst; {0}, {1}… se nahradí názvem karty na té pozici (počítá se od nuly),
 //            {p0}, {p1}… názvem pozice
-//   story  – kostra příběhu: [úvodní slovo, číslo pozice od nuly]
+//   story  – kostra příběhu: [úvodní slovo, číslo pozice od nuly] (už se nezobrazuje – nahradil ji souhrn výkladu)
+//   sum    – SOUHRN VÝKLADU: role pozic v pořadí, v jakém se o nich má mluvit. Položka = [role, číslo pozice od nuly, vlastní úvod věty (nepovinný)];
+//            '|' = nový odstavec;  ['cmp', druh, pozice, pozice] = porovnání dvojice (druhy jsou v SUM_CMP);  ['areas', [pozice…]] = oblasti vedle sebe.
+//            Role (SUM_ROLES): core jádro, past, now, future, self, other, around okolí, hidden skryté, hope, theme, feel pocit;
+//            help opora, gift dar, done povedlo se, keep nést dál, goal přání, bond pouto, out výsledek (čekají příjemnou kartu);
+//            block překážka, gap co rozděluje, release pustit, strict přísnost, challenge výzva (čekají těžkou kartu);
+//            advice, step první krok, need, give, lesson, pack (dosadí se rada karty).
+//            Celé rozložení jinak: [['one']], [['day']], [['yn']], [['week']], [['year']], [['ab']].
+//            Rozložení bez pole sum dostane obecný souhrn: pozice po řadě a celkové vyznění.
+//   sumEnd – závěrečná věta souhrnu (nepovinná)
 //   hidden – nenabízí se ve výběru (karta dne);  lean – první karta ukáže příklon ano/ne;  months, days – viz výklad na rok a na týden
 //   opts   – pojmenovatelné možnosti ({A}, {B} v názvech pozic a v návodu), groups – skupiny pozic k porovnání;
 //   fit    – barva, která k pozici „patří“;  moon – ukáže nejbližší novoluní/úplněk;  bday, begin – drobné doplňky v nápovědě
@@ -429,6 +438,7 @@ function quizFinish() {
 // Klíč (one, ppf…) se ukládá do deníku – už použitý klíč nikdy neměň ani nemaž.
 const SPREADS = {
   one: { group: 0, name: 'Jedna karta', emoji: '☝️', level: 'pro začátek', desc: 'Rychlá odpověď nebo rada. Ideální pro začátek.',
+    sum: [['one']],
     pos: [['Odpověď', 'Co ti karta k otázce říká']] },
   yn: { group: 0, name: 'Ano–ne s radou', emoji: '⚖️', level: 'pro začátek', desc: 'Kam se odpověď kloní a co pro dobrý výsledek udělat.', lean: true,
     ask: 'Například: Mám přijmout tu nabídku?',
@@ -439,12 +449,15 @@ const SPREADS = {
       'Druhá karta, {1}, je <b>rada</b>: co můžeš udělat, aby věc dopadla dobře. Když se odpověď kloní k „ne“, čti ji jako: co místo toho.',
       'Pozor: <b>tarot neodpovídá ano/ne s jistotou</b>. Je to jen příklon, kam věci teď míří – rozhodnutí je vždy na tobě.',
     ],
+    sum: [['yn']],
     story: [['Odpověď', 0], ['rada', 1]] },
   ppf: { group: 0, name: 'Minulost – přítomnost – budoucnost', emoji: '⏳', level: 'pro začátek', desc: 'Jak se situace vyvíjí v čase.',
     pos: [['Minulost', 'Co k situaci vedlo'], ['Přítomnost', 'Kde stojíš teď'], ['Budoucnost', 'Kam věci míří']],
+    sum: [['past', 0], ['now', 1], ['future', 2], ['cmp', 'trend', 0, 2]],
     story: [['Nejdřív', 0], ['teď', 1], ['potom', 2]] },
   sor: { group: 0, name: 'Situace – překážka – rada', emoji: '🧭', level: 'pro začátek', desc: 'Když potřebuješ poradit, co dělat.',
     pos: [['Situace', 'O co doopravdy jde'], ['Překážka', 'Co ti stojí v cestě'], ['Rada', 'Co s tím můžeš udělat']],
+    sum: [['core', 0], ['block', 1], ['advice', 2]],
     story: [['Jde o', 0], ['v cestě stojí', 1], ['pomůže', 2]] },
   five: { group: 2, name: 'Pět karet (kříž)', emoji: '➕', level: 'mírně pokročilé', desc: 'Co ti pomáhá, co tě brzdí, rada a kam to míří. Když tři karty nestačí.',
     pos: [['Situace', 'O co doopravdy jde – střed celého výkladu'], ['Co pomáhá', 'O co se můžeš opřít, co hraje pro tebe', 'Pomáhá'], ['Co brzdí', 'Co tě zdržuje nebo ti stojí v cestě', 'Brzdí'], ['Rada', 'Co s tím můžeš udělat ty sama'], ['Kam to směřuje', 'Kam věci míří, když se radou budeš řídit', 'Směr']],
@@ -455,6 +468,7 @@ const SPREADS = {
       'Dole je <b>rada</b>: {3}. Čti ji jako odpověď na to, co tě brzdí – co s tím můžeš udělat.',
       'Nahoře je <b>směr</b>: {4}. Ukazuje, kam věci míří. Je to směr, ne rozsudek – kdyby se ti nelíbil, vrať se k radě.',
     ],
+    sum: [['core', 0], ['help', 1], ['block', 2], ['cmp', 'helpblock', 1, 2], ['advice', 3], ['out', 4]],
     story: [['Jde o', 0], ['pomáhá', 1], ['brzdí', 2], ['rada', 3], ['míří to k', 4]] },
   rel: { group: 2, name: 'Vztahový výklad', emoji: '💞', level: 'mírně pokročilé', desc: 'Ty a ten druhý: co vás spojuje, co rozděluje a kam vztah míří. Pro partnera, rodinu i přátele.',
     pos: [
@@ -472,6 +486,7 @@ const SPREADS = {
       '<b>3. Rada (karta 5):</b> {4}. Je jen pro tebe – čti ji jako odpověď na to, co vás rozděluje.',
       '<b>4. Směr (karta 6):</b> {5}. Ukazuje, kam vztah míří. Je to směr, ne rozsudek – a záleží na vás obou.',
     ],
+    sum: [['self', 0, 'Ty do vztahu vnášíš tohle'], ['other', 1], ['cmp', 'selfother', 0, 1], '|', ['bond', 2], ['gap', 3], ['cmp', 'bondgap', 2, 3], '|', ['advice', 4, 'Rada jen pro tebe'], ['out', 5, 'Vztah zatím směřuje k tomuhle']],
     story: [['Já', 0], ['ten druhý', 1], ['spojuje nás', 2], ['rozděluje nás', 3], ['rada', 4], ['míří to k', 5]] },
   home: { group: 2, name: 'Domov a rodina', emoji: '🏡', level: 'mírně pokročilé', home: true, desc: 'Jak se vám doma žije: jaká je u vás nálada, co vás drží pohromadě, co visí ve vzduchu a co vám udělá dobře. Pro každou domácnost – i když bydlíš sama.',
     ask: 'Například: Jak se nám doma daří?',
@@ -493,6 +508,8 @@ const SPREADS = {
       '<b>4. Dveře (karta 6):</b> rada, co vám doma udělá dobře – {5}. Vyber si z ní jeden malý krok na tento týden.',
       'Pamatuj: karty ukazují, <b>jak domov vidíš ty</b> – ne co si myslí ostatní. A změnit můžeš jen svůj díl; i ten ale doma hodně udělá.',
     ],
+    sum: [['core', 0, 'Doma je teď cítit tohle'], ['bond', 1, 'Pohromadě vás drží tohle'], ['gap', 2, 'Ve vzduchu visí tohle'], ['cmp', 'bondgap', 1, 2], '|', ['give', 3, 'Rodina od tebe potřebuje tohle'], ['need', 4, 'Ty od rodiny potřebuješ tohle'], ['cmp', 'giveneed', 3, 4], ['advice', 5, 'Dobře vám udělá jeden společný krok']],
+    sumEnd: 'Je to pohled z tvého místa – změnit můžeš jen svůj díl, ale i ten doma hodně udělá.',
     story: [['Doma je', 0], ['drží nás', 1], ['ve vzduchu visí', 2], ['rodina potřebuje', 3], ['já potřebuju', 4], ['pomůže', 5]] },
   shoe: { group: 4, name: 'Podkova', emoji: '🧲', level: 'mírně pokročilé', desc: 'Sedm karet v oblouku: příběh od minulosti k výsledku, s překážkou i radou.',
     pos: [
@@ -511,6 +528,7 @@ const SPREADS = {
       '<b>3. Skryté vlivy a okolí (karty 3 a 5):</b> {2} působí v pozadí, {4} ukazuje lidi kolem. Táhnou stejným směrem, nebo proti sobě?',
       '<b>4. Přítomnost a výsledek (karty 2 a 7):</b> navazuje {6} na {1} plynule, nebo je mezi nimi velký skok? Skok znamená, že se něco musí změnit – a co, to říká rada.',
     ],
+    sum: [['past', 0], ['now', 1], ['hidden', 2], '|', ['block', 3], ['around', 4], ['advice', 5], '|', ['out', 6], ['cmp', 'nowout', 1, 6]],
     story: [['Bylo', 0], ['teď je', 1], ['v cestě stojí', 3], ['pomůže', 5], ['míří to k', 6]] },
   celtic: { group: 4, name: 'Keltský kříž', emoji: '🍀', level: 'pokročilejší', desc: 'Velký výklad, který se na jednu věc podívá ze všech stran. Nech si na něj klid a čas.',
     pos: [
@@ -534,8 +552,10 @@ const SPREADS = {
       '<b>4. Sloupec vpravo, odspodu nahoru (karty 7 až 10):</b> ty sama – {6}, tvoje okolí – {7}, naděje a obavy – {8} a nahoře výsledek – {9}.',
       '<b>5. Nakonec porovnej:</b> tvůj cíl ({4}) a výsledek ({9}) – míří to tam, kam chceš? Pokud ne, vrať se ke kartě 7 ({6}). To je místo, které máš ve svých rukou.',
     ],
+    sum: [['core', 0], ['block', 1, 'Napříč přes to leží {k}'], '|', ['hidden', 2, 'Kořeny sahají sem'], ['past', 3, 'Nedávno odešlo nebo právě odchází tohle'], ['future', 5, 'V nejbližších týdnech přichází tohle'], '|', ['self', 6], ['around', 7], ['hope', 8], '|', ['goal', 4, 'Vědomě míříš sem'], ['out', 9], ['cmp', 'goalout', 4, 9]],
     story: [['Jde o', 0], ['kříží to', 1], ['já v tom', 6], ['míří to k', 9]] },
   week: { group: 1, name: 'Výklad na týden', emoji: '🗓️', level: 'mírně pokročilé', desc: 'Jedna karta na každý z příštích sedmi dnů. Začíná dneškem.',
+    sum: [['week']],
     days: true, // pozice se jmenují podle dnů (začíná se dnem, kdy výklad vznikl)
     pos: Array.from({ length: 7 }, () => ['', 'Nálada a hlavní téma tohoto dne']),
     layout: { cols: 4, nonum: true, at: Array.from({ length: 7 }, (x, i) => [i % 4 + 1, 1 + Math.floor(i / 4)]) },
@@ -545,6 +565,7 @@ const SPREADS = {
       '<b>3. Každý večer se vrať:</b> ulož si výklad do deníku a večer k němu dopiš, jak den opravdu dopadl a kde se karta ukázala. Je to nejlepší trénink ze všech.',
     ] },
   year: { group: 1, name: 'Výklad na rok', emoji: '📅', level: 'pokročilejší', desc: 'Karta roku a jedna karta na každý z příštích dvanácti měsíců. Začíná měsícem, kdy vykládáš.',
+    sum: [['year']],
     months: 1, // od pozice 1 se pozice jmenují podle měsíců (začíná se měsícem, kdy výklad vznikl)
     pos: [['Karta roku', 'Hlavní téma celého roku', 'Karta roku']].concat(Array.from({ length: 12 }, () => ['', 'Nálada a hlavní téma tohoto měsíce'])),
     layout: { cols: 4, nonum: true, at: [[2, 1, 1, 2]].concat(Array.from({ length: 12 }, (x, i) => [i % 4 + 1, 2 + Math.floor(i / 4)])) },
@@ -565,6 +586,7 @@ const SPREADS = {
       ['{B}: co nabízí', 'Co ti tahle cesta může dát', 'B · nabízí'], ['{B}: co bude stát', 'Úskalí a cena této cesty', 'B · úskalí'], ['{B}: kam vede', 'Kam tahle cesta nejspíš dojde', 'B · kam vede'],
     ],
     layout: { cols: 2, max: 184, at: [[1, 1, 1, 2], [1, 2], [1, 3], [1, 4], [2, 2], [2, 3], [2, 4]] },
+    sum: [['ab']],
     groups: [[1, 2, 3], [4, 5, 6]],
     guide: [
       '<b>1. Začni nahoře:</b> {0} – to jsi ty a tvoje situace. Řekne ti, co je pro tebe při rozhodování opravdu důležité.',
@@ -582,6 +604,8 @@ const SPREADS = {
       'Porovnej tři oblasti: tělo – {0}, mysl – {1}, duše – {2}. Která je v pohodě a která <b>volá o pozornost</b>? Začni u té, která volá nejhlasitěji.',
       '⚠️ <b>Karta u těla není zdravotní diagnóza.</b> Říká jen, co by ti teď mohlo udělat dobře. Se zdravotními potížemi jdi k lékaři.',
     ],
+    sum: [['areas', [0, 1, 2]]],
+    sumEnd: 'Je to obrázek toho, jak se právě cítíš – ne zdravotní nález.',
     story: [['Tělo', 0], ['mysl', 1], ['duše', 2]] },
   newmoon: { group: 1, name: 'Novoluní', emoji: '🌑', level: 'pro začátek', moon: 'new', desc: 'Měsíc není vidět, začíná nový cyklus. Čas na nové začátky a záměry.',
     ask: 'Například: Co chci v tomto měsíčním cyklu začít?',
@@ -593,6 +617,7 @@ const SPREADS = {
       '<b>3. Spoj první a poslední kartu:</b> když pustíš to, o čem mluví {0}, uvolní se ti ruce pro první krok – {3}.',
       'Zapiš si svůj záměr jednou větou do poznámek. O úplňku (asi za dva týdny) se k výkladu v deníku vrať a podívej se, co z něj vyrostlo.',
     ],
+    sum: [['release', 0, 'Za sebou necháváš tohle'], ['goal', 1, 'Tvůj záměr na tento cyklus'], ['help', 2, 'Růst mu pomůže tohle'], ['step', 3, 'První krok']],
     story: [['Nechávám', 0], ['zasévám', 1], ['pomůže', 2], ['první krok', 3]] },
   fullmoon: { group: 1, name: 'Úplněk', emoji: '🌕', level: 'pro začátek', moon: 'full', desc: 'Měsíc je celý, cyklus vrcholí. Čas sklízet, poděkovat a pouštět.',
     ask: 'Například: Co mi tento úplněk ukazuje?',
@@ -603,6 +628,7 @@ const SPREADS = {
       '<b>2. Spoj třetí a čtvrtou kartu:</b> pustit máš to, o čem mluví {2} – a tím uděláš místo pro to, co si neseš dál: {3}.',
       'Dělala sis výklad o novoluní? Najdi ho v deníku a porovnej svůj tehdejší záměr s tím, co dozrálo. A zapiš si do poznámek, co pouštíš.',
     ],
+    sum: [['done', 0, 'Dozrálo tohle'], ['done', 1, 'Vděčná můžeš být za tohle'], ['release', 2], ['keep', 3], ['cmp', 'releasekeep', 2, 3]],
     story: [['Dozrálo', 0], ['děkuji za', 1], ['pouštím', 2], ['nesu si', 3]] },
   month: { group: 1, name: 'Ohlédnutí za měsícem', emoji: '🔙', level: 'pro začátek', desc: 'Co se v uplynulém měsíci povedlo, co ses naučila, co pustit a co si vzít do dalšího.',
     back: true, // do záznamu se uloží měsíc, za kterým se ohlíží (do 10. dne v měsíci je to ten předchozí)
@@ -616,6 +642,7 @@ const SPREADS = {
       '<b>2. Pak spoj dolní dvojici:</b> pustit máš to, o čem mluví {2}. Tím uděláš místo pro to, co si bereš dál: {3}.',
       'Zapiš si do poznámek <b>jednu větu</b> o uplynulém měsíci. Za měsíc si udělej nové ohlédnutí, tohle najdi v deníku a porovnej je.',
     ],
+    sum: [['done', 0, 'Povedlo se ti tohle'], ['lesson', 1], ['release', 2, 'Do dalšího měsíce už neber tohle'], ['keep', 3, 'Dál si vezmi tohle'], ['cmp', 'releasekeep', 2, 3]],
     story: [['Povedlo se', 0], ['naučila jsem se', 1], ['pouštím', 2], ['beru si dál', 3]] },
   bday: { group: 1, name: 'Výklad k narozeninám', emoji: '🎂', level: 'mírně pokročilé', bday: true, desc: 'Šest karet pro nový rok života. Sobě, nebo někomu jako dárek.',
     ask: 'Například: Co mi přinese můj nový rok?',
@@ -629,12 +656,14 @@ const SPREADS = {
       '<b>3. Tvoje síla a téma:</b> uprostřed je, o co se opřeš – {4}. Vede přímo nahoru k tématu celého roku: {5}.',
       'Ulož si výklad do deníku a za rok, o příštích narozeninách, se k němu vrať. Bude to hezké čtení.',
     ],
+    sum: [['keep', 0, 'Z uplynulého roku si odnášíš tohle'], ['release', 1, 'Za sebou necháváš tohle'], '|', ['gift', 2, 'Nový rok ti přináší dar'], ['challenge', 3, 'Výzva nového roku'], ['cmp', 'giftchallenge', 2, 3], '|', ['help', 4, 'Opřít se můžeš o svou sílu'], ['theme', 5, 'Téma celého nového roku']],
     story: [['Odnáším si', 0], ['nechávám', 1], ['dostávám', 2], ['čeká mě', 3], ['pomůže mi', 4], ['rok bude o', 5]] },
   create: { group: 3, name: 'Výklad pro tvořivost', emoji: '🎨', level: 'mírně pokročilé', desc: 'Když chceš tvořit a nevíš jak začít, nebo ses zasekla. Pro psaní, malování, ruční práce i nové nápady.',
     ask: 'Například: Jak rozhýbat své psaní? Co chci vytvořit?',
     hint: 'Tvořivost není jen umění – patří sem i vaření, zahrada, zařizování bytu nebo nový nápad v práci. V otázce pojmenuj, čemu se chceš věnovat.',
     pos: [['Co chce na svět', 'Co v tobě čeká na vyjádření, do čeho se ti chce', 'Chce na svět'], ['Co mě blokuje', 'Co ti brání začít nebo pokračovat', 'Blokuje'], ['Kde vzít inspiraci', 'Odkud přijde nápad a chuť', 'Inspirace'], ['První krok', 'Co malého můžeš udělat hned'], ['Co může vzniknout', 'K čemu to může dojít, když vytrváš', 'Vznikne']],
     layout: { cols: 3, at: [[2, 1], [1, 1], [3, 1], [1, 2], [3, 2]] },
+    sum: [['goal', 0, 'Na svět se v tobě dere tohle'], ['block', 1, 'Blokuje tě tohle'], ['help', 2, 'Inspiraci najdeš tady'], ['cmp', 'helpblock', 2, 1], ['step', 3, 'První malý krok'], ['out', 4, 'Vzniknout z toho může tohle']],
     creative: true,
     guide: [
       '<b>1. Začni nahoře uprostřed:</b> {0} ukazuje, co v tobě chce na svět. Nehledej v tom hned konkrétní dílo – spíš náladu a téma.',
@@ -655,6 +684,8 @@ const SPREADS = {
       ['Třetí oko', 'Mezi obočím. Intuice, vhled a představivost', 'Třetí oko', '#9d9aff'],
       ['Korunní čakra', 'Na temeni hlavy. Smysl, víra a spojení s něčím větším', 'Korunní', '#d39bff'],
     ],
+    sum: [['areas', [0, 1, 2, 3, 4, 5, 6]], '|', ['core', 3, 'V srdci, které spojuje spodní a horní trojici, je teď tohle']],
+    sumEnd: 'Mluví to o tom, jak se cítíš, ne o nemocech.',
     layout: { cols: 3, at: [[1, 3], [2, 3], [3, 3], [2, 2], [1, 1], [2, 1], [3, 1]] },
     guide: [
       'Čti <b>odspodu nahoru</b>, podle čísel: dolní řada (1–3), srdce uprostřed (4), horní řada (5–7).',
@@ -674,6 +705,7 @@ const SPREADS = {
       '<b>Spoj sílu s prvním krokem:</b> tvoje síla je {1} – přesně s ní udělej první krok ({3}).',
       '<b>Spoj varování s cílem:</b> {2} říká, na co si dát pozor, aby mohlo vyrůst to, co slibuje {4}.',
     ],
+    sum: [['past', 0, 'Vycházíš z tohohle'], ['help', 1, 'S sebou si neseš sílu'], ['block', 2, 'Pozor si dej na tohle'], ['cmp', 'helpblock', 1, 2], ['step', 3, 'Začni takhle'], ['out', 4, 'Vyrůst z toho může tohle']],
     story: [['Vycházím z', 0], ['nesu si', 1], ['pozor na', 2], ['první krok', 3], ['vyroste', 4]] },
   trip: { group: 1, name: 'Výklad na cestu', emoji: '🧳', level: 'mírně pokročilé', travel: true, desc: 'Před dovolenou, výletem, služební cestou i stěhováním do ciziny: co ti cesta nabídne a co si z ní přivezeš.',
     ask: 'Například: Co mě čeká na dovolené u moře?',
@@ -687,6 +719,8 @@ const SPREADS = {
       '<b>3. Jak tě cesta promění:</b> porovnej první a poslední kartu. Na začátku je {0}, na konci {4} – co se mezi nimi změnilo?',
       '⚠️ <b>Karta u „Na co si dát pozor“ není předpověď neštěstí</b> – jen připomínka být pozorná. Pojištění, doklady a zdravý rozum karty nenahradí.',
     ],
+    sum: [['self', 0, 'Vyrážíš s tímhle'], ['gift', 1, 'Cesta ti nabídne tohle'], ['block', 2, 'Pozornější buď tady'], ['pack', 3], ['out', 4, 'Domů si přivezeš tohle'], ['cmp', 'trip', 0, 4]],
+    sumEnd: 'Karta u „Na co si dát pozor“ není předpověď neštěstí, jen připomínka být pozorná.',
     story: [['Vyrážím s', 0], ['cesta nabídne', 1], ['pozor na', 2], ['beru si', 3], ['přivezu si', 4]] },
   work: { group: 2, name: 'Práce a peníze', emoji: '💼', level: 'mírně pokročilé', work: true, desc: 'Kde teď v práci a s penězi stojíš, o co se můžeš opřít, co tě brzdí a jaká příležitost se nabízí.',
     ask: 'Například: Jak si říct o přidáno? Mám hledat novou práci?',
@@ -701,6 +735,8 @@ const SPREADS = {
       '<b>4. Spoj sílu s příležitostí:</b> právě s tím, co ukazuje {1}, se můžeš té příležitosti chopit.',
       '⚠️ <b>Karty nejsou finanční ani právní poradce.</b> O půjčce, investici, smlouvě nebo výpovědi se poraď s odborníkem a rozhodni se podle čísel a faktů.',
     ],
+    sum: [['now', 0, 'S prací a penězi teď stojíš tady'], ['help', 1, 'Opřít se můžeš o to, co umíš a máš'], ['block', 2, 'Brzdí tě tohle'], ['cmp', 'helpblock', 1, 2], '|', ['gift', 3, 'Nabízí se ti příležitost'], ['advice', 4]],
+    sumEnd: 'O důležitých penězích a smlouvách rozhoduj podle čísel a faktů, ne podle karet.',
     story: [['Stojím u', 0], ['opírám se o', 1], ['brzdí mě', 2], ['nabízí se', 3], ['rada', 4]] },
   elem: { group: 3, name: 'Čtyři živly', emoji: '🔥', level: 'pro začátek', elements: true, desc: 'Oheň, voda, vzduch a země: kde jsi teď v rovnováze a který živel si říká o pozornost.',
     ask: 'Otázku můžeš vynechat, nebo napiš: Jak jsem na tom se svou energií, city, myšlenkami a tělem?',
@@ -720,6 +756,8 @@ const SPREADS = {
       '<b>3. Hledej rovnováhu:</b> který živel je teď nejsilnější (velká arkána, radostná karta) a který je nejslabší (těžká nebo obrácená karta)? Nejslabšímu dopřej v příštích dnech trochu péče.',
       'Malá pomůcka: ohni pomůže pohyb a tvoření, vodě rozhovor s někým blízkým, vzduchu zapsat si myšlenky na papír a zemi spánek, jídlo a procházka.',
     ],
+    sum: [['areas', [0, 1, 2, 3]], '|', ['cmp', 'balance', 0, 3], ['cmp', 'balance', 1, 2]],
+    sumEnd: 'Je to obrázek toho, jak se právě máš – ne diagnóza.',
     story: [['Žene mě', 0], ['cítím', 1], ['myslím na', 2], ['stojím na', 3]] },
   selflove: { group: 3, name: 'Sebeláska a péče o sebe', emoji: '💗', level: 'pro začátek', selfcare: true, desc: 'Laskavé zastavení: jak se k sobě chováš, co na sobě můžeš ocenit a jak se o sebe dnes postarat.',
     ask: 'Otázku můžeš vynechat, nebo napiš: Jak k sobě můžu být laskavější?',
@@ -740,6 +778,8 @@ const SPREADS = {
       '<b>Těžká nebo obrácená karta není výčitka.</b> Ukazuje jen místo, které teď potřebuje víc péče.',
       'Zapiš si do poznámek <b>jednu konkrétní laskavost</b> pro sebe a udělej ji ještě dnes.',
     ],
+    sum: [['self', 0, 'K sobě se teď chováš takhle'], ['need', 1], '|', ['done', 2, 'Ocenit na sobě můžeš tohle'], ['strict', 3], ['cmp', 'care', 2, 3], '|', ['step', 4, 'Laskavý krok pro dnešek']],
+    sumEnd: 'Těžká karta tu není výčitka, jen místo, které chce víc péče. A když je ti těžko dlouho, je v pořádku říct si o pomoc.',
     story: [['Chovám se k sobě', 0], ['potřebuju', 1], ['oceňuju', 2], ['jsem přísná v', 3], ['postarám se', 4]] },
   dream: { group: 3, name: 'Co mi říká můj sen', emoji: '🌙', level: 'pro začátek', dream: true, desc: 'Když se ti zdálo něco, co ti nejde z hlavy: o čem sen byl, co v tobě nechal a co si z něj vzít do dne.',
     ask: 'Zdálo se mi, že… Co mi ten sen říká?',
@@ -760,8 +800,10 @@ const SPREADS = {
       '<b>Sen nejlíp vyloží ten, komu se zdál.</b> Karty nejsou snář a neříkají, co který obraz „znamená“. Když ti u karty naskočí vzpomínka nebo nápad, věř jim víc než jakékoli příručce.',
       'Zlý sen <b>není předpověď</b>. Když se ti ale těžké sny vracejí často a berou ti spánek, stojí za to promluvit si o tom s lékařem nebo psychologem.',
     ],
+    sum: [['core', 0, 'Sen byl v jádru o tomhle'], ['feel', 1, 'Zůstal po něm tenhle pocit'], ['hidden', 2, 'Z nitra se ozývá tohle'], ['now', 3, 'V dnešním životě se to dotýká tohohle'], ['advice', 4, 'Do dne si z něj odnes jednu radu']],
+    sumEnd: 'Sen nejlíp vyloží ta, které se zdál – když ti naskočí vlastní vzpomínka nebo nápad, věř jim víc.',
     story: [['Sen byl o', 0], ['nechal ve mně', 1], ['z nitra se ozývá', 2], ['v životě se to týká', 3], ['do dne si beru', 4]] },
-  daily: { name: 'Karta dne', hidden: true, pos: [['Karta dne', 'Téma dnešního dne']] },
+  daily: { name: 'Karta dne', hidden: true, sum: [['day']], pos: [['Karta dne', 'Téma dnešního dne']] },
 };
 const karet = n => n + (n === 1 ? ' karta' : n < 5 ? ' karty' : ' karet');
 const SPREAD_GROUPS = ['Rychlé a jednoduché', 'Na čas', 'Vztahy a rozhodování', 'Já a moje nitro', 'Velké výklady'];
@@ -989,10 +1031,7 @@ function readTips() {
   const rv = R.cards.filter(k => k.rev).length;
   if (rv && rv * 2 > n) tips.push(`<b>Většina karet je obrácená</b> (${rv} z ${n}) – hodně věcí je teď zadržených nebo se odehrává uvnitř tebe. Možná je čas spíš zpomalit než tlačit.`);
   else if (rv) tips.push(`<b>${rv}× obrácená karta</b> – tam je energie zadržená, přehnaná, nebo se odehrává uvnitř.`);
-  if (sp.story) {
-    const w = i => '„' + esc((R.cards[i].rev ? 'zablokované: ' : '') + cs[i].kw.split(', ')[0]) + '“';
-    tips.push(`Zkus z karet složit jeden příběh. Kostra může být: <i>${sp.story.map(([lead, i]) => `${lead}: ${w(i)}`).join(' → ')}.</i> A teď to řekni vlastními slovy${n > 3 ? '' : ' jako jednu větu'}.`);
-  }
+  tips.push(`Zkus z karet složit jeden příběh a říct ho vlastními slovy${n > 3 ? '' : ' jako jednu větu'}. Teprve potom ho porovnej se souhrnem nahoře.`);
   return tips;
 }
 // ---------- Souhrn výkladu ----------
@@ -1001,10 +1040,12 @@ function readTips() {
 const SUM_TONE = { y: 1, m: 0, n: -1, ry: -.5, rn: .5 };
 const SUM_SUIT = { w: 'jde hlavně o chuť jednat a o tvoje plány', c: 'jde hlavně o city a vztahy', s: 'jde hlavně o myšlenky, slova a rozhodování', p: 'jde hlavně o práci, peníze a praktické věci' };
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1), decap = s => s.charAt(0).toLowerCase() + s.slice(1);
+const sumDash = t => (t.includes(' – ') ? ': ' : ' – ') + t; // pomlčka před textem karty; má-li text vlastní pomlčku, dvojtečka
 const listAnd = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' a ' + a[a.length - 1];
 // Role pozic. leads = úvody věty ({k} = „karta Název“ jako podmět; bez {k} následuje dvojtečka a text karty);
 // adv = dosazuje se rada (infinitiv) místo tématu;  pol = jakou kartu role čeká (1 příjemnou, -1 těžkou) – když vyjde opačná,
-// použije se věta „U pozice … vyšla těžší/lehká/obrácená karta“ a poznámka z miss (up = vzpřímená, rev = obrácená).
+// použije se věta „U pozice … vyšla těžší/lehká/obrácená karta“ a poznámka z miss (up = vzpřímená, rev = obrácená);
+// hard = poznámka, když na pozici bez očekávání vyjde těžká karta.
 const SUM_ROLES = {
   pos: { leads: [] },
   core: { leads: ['V jádru jde o tohle', 'Středem výkladu je {k}', 'Všechno se tu točí kolem jedné věci'] },
@@ -1016,7 +1057,7 @@ const SUM_ROLES = {
   around: { leads: ['Okolí do toho vnáší tohle', 'Lidi kolem tebe zastupuje {k}'] },
   hidden: { leads: ['V pozadí působí tohle', 'Pod povrchem pracuje {k}'] },
   hope: { leads: ['Tvoje naděje i obavy se točí kolem tohohle', 'Naděje a obavy vystihuje {k}'] },
-  theme: { leads: ['Hlavní téma', 'Celé to zastřešuje {k}'] },
+  theme: { leads: ['Hlavní téma', 'Celé to zastřešuje {k}'], hard: ['Ber to jako úkol toho období, ne jako jeho rozsudek.'] },
   feel: { leads: ['Zůstal v tobě tenhle pocit'] },
   advice: { adv: 1, leads: ['Rada zní', 'Karty radí', 'Jako rada tu leží {k}'] },
   step: { adv: 1, leads: ['Dobrý první krok', 'Začít můžeš takhle'] },
@@ -1025,13 +1066,13 @@ const SUM_ROLES = {
   lesson: { adv: 1, leads: ['Naučila ses tohle'] },
   pack: { adv: 1, leads: ['S sebou si vezmi tenhle postoj'] },
   help: { pol: 1, leads: ['Opřít se můžeš o tohle', 'Na tvé straně je tohle', 'Pomáhá ti {k}'],
-    miss: { up: ['I těžká zkušenost se dá použít jako opora – víš díky ní, s čím počítat.', 'Opora tu je, jen si o ni budeš muset říct.'], rev: ['Tahle opora je teď oslabená a potřebuje nejdřív trochu péče.', 'O tohle se zatím nedá opřít naplno – nejdřív to chce posílit.'] } },
+    miss: { up: ['I tohle se dá použít jako opora – víš díky tomu, s čím počítat.', 'Opora je to nezvyklá, ale je: ukazuje, kde budeš potřebovat pomoc.'], rev: ['Tahle opora je teď oslabená a potřebuje nejdřív trochu péče.', 'O tohle se zatím nedá opřít naplno – nejdřív to chce posílit.'] } },
   gift: { pol: 1, leads: ['Nabízí se ti tohle', 'Dar přináší {k}'],
-    miss: { up: ['Jako dárek to nevypadá, ale i z toho si můžeš něco vzít.', 'Je to dar nenápadný – ukáže se až časem.'], rev: ['Zatím to přichází jen napůl.', 'Tohle dobré je zatím zadržené a chce čas.'] } },
+    miss: { up: ['Jako dárek to nevypadá, ale i z toho si můžeš něco vzít.', 'Je to dar nenápadný – ukáže se až časem.'], rev: ['Zatím to přichází jen napůl.', 'Dar té karty je zatím zadržený a chce čas.'] } },
   done: { pol: 1, leads: ['Povedlo se tohle'],
-    miss: { up: ['Možná je úspěchem už to, že jsi tím prošla.', 'I to se počítá: ustála jsi něco těžkého.'], rev: ['Na tomhle místě si zasloužíš víc uznání, než si sama dáváš.', 'Je to tu, jen to zatím nevidíš v plné síle.'] } },
+    miss: { up: ['Možná je úspěchem už to, že jsi tím prošla.', 'I to se počítá: ustála jsi něco těžkého.'], rev: ['Je to místo, které se zatím nepovedlo dotáhnout – i to, že ho vidíš, se počítá.', 'Tady to zatím vázne; ocenit se dá už to, že to vidíš a umíš pojmenovat.'] } },
   keep: { pol: 1, leads: ['Dál si neseš tohle', 'S sebou si bereš to, co ukazuje {k}'],
-    miss: { up: ['I těžká zkušenost je něco, z čeho se dá čerpat.', 'Neseš si to dál jako poučení, ne jako zátěž.'], rev: ['Vezmi si to s sebou, ale dej tomu nejdřív trochu péče.'] } },
+    miss: { up: ['I těžká zkušenost je něco, z čeho se dá čerpat.', 'Neseš si to dál jako poučení, ne jako zátěž.'], rev: ['Vezmi si z toho hlavně poučení: tohle chce příště víc péče.'] } },
   goal: { pol: 1, leads: ['Přeješ si tohle', 'Tvůj záměr vystihuje {k}'],
     miss: { up: ['Přání a obava tu jdou ruku v ruce.', 'Možná si nejdřív potřebuješ přiznat, co tě na tom tíží.'], rev: ['Záměr tu je, jen mu zatím něco bere dech.'] } },
   bond: { pol: 1, leads: ['Spojuje vás tohle'],
@@ -1043,27 +1084,31 @@ const SUM_ROLES = {
   gap: { pol: -1, leads: ['Rozděluje vás tohle'],
     miss: { up: ['Velká propast to není – spíš něco dobrého, co čeká na vyslovení.'], rev: ['Tohle napětí už povoluje.'] } },
   release: { pol: -1, leads: ['Pustit máš tohle', 'K odložení je tu {k}'],
-    miss: { up: ['I dobrého se někdy držíme déle, než nám slouží.', 'Nemusíš se toho vzdát – stačí to přestat svírat.'], rev: ['Tohle už stejně odchází, stačí to nechat jít.'] } },
+    miss: { up: ['I dobrého se někdy držíme déle, než nám slouží.', 'Nemusíš se toho vzdát – stačí to přestat svírat.'], rev: ['To těžké, co za tím bylo, už odchází – stačí to nechat jít.'] } },
   strict: { pol: -1, leads: ['Moc přísná jsi na sebe tady'],
     miss: { up: ['Možná jsi přísná právě tam, kde se ti daří – a chceš po sobě ještě víc.'], rev: ['Přísnost tu už povoluje.'] } },
   challenge: { pol: -1, leads: ['Čeká tě výzva'],
     miss: { up: ['Výzva tedy nevypadá hrozivě – možná jde hlavně o to, dovolit si to dobré přijmout.'], rev: ['To těžké na té výzvě už slábne.'] } },
 };
-// Porovnání dvou pozic. Klíč = vyznění první a druhé karty (p = lehká, n = těžká nebo neutrální); {A}, {a}, {b} = názvy pozic.
+// Porovnání dvou pozic. Klíč = vyznění první a druhé karty (p = lehká, n = těžká), o = aspoň jedna z nich je neutrální; {A}, {a}, {b} = názvy pozic.
 const SUM_CMP = {
-  helpblock: { pp: 'Opora je pevná a brzda nevelká – poměr sil je na tvé straně.', pn: 'Máš se o co opřít a překážka je skutečná. Ber je jako dvojici: s tím prvním jdi na to druhé.', np: 'Brzda není velká, ale ani opora teď není silná – nic tě nezastaví, jen tě to samo neponese.', nn: 'To, co brzdí, teď váží víc než to, co pomáhá. Nečekej, že se to vyřeší samo – o to víc záleží na tom, co uděláš ty.' },
-  goalout: { pp: 'Tvoje přání a směr, kterým se věci ubírají, se potkávají – jdeš tam, kam chceš.', pn: 'Mezi tím, co si přeješ, a tím, kam to zatím vede, je mezera. Ve svých rukou máš vlastní postoj – tam se dá směr změnit.', np: 'Zajímavé je, že to směřuje k lepšímu, než s čím sama počítáš. Možná si můžeš dovolit chtít víc.', nn: 'Cíl ani výsledek teď nejsou lehké karty: je to delší cesta a vyplatí se po ní jít malými kroky.' },
-  nowout: { pp: 'Od dneška k výsledku vede plynulá cesta – stačí pokračovat.', pn: 'Teď je ti lépe, než kam to zatím směřuje. Vezmi radu vážně, dokud máš sílu něco změnit.', np: 'Mezi dneškem a výsledkem je skok k lepšímu: něco se cestou obrátí, a rada říká co.', nn: 'Dnešek ani výsledek nejsou lehké; změna tu nepřijde sama a začíná u rady.' },
-  selfother: { pp: 'Obě vaše karty jsou vlídné – stojíte ve vztahu na podobném místě.', pn: 'Tobě je ve vztahu teď lehčeji než tomu druhému – aspoň tak, jak ho vidíš ty.', np: 'Ten druhý ti připadá ve větší pohodě, než jak se cítíš ty sama. Stojí za to mu to říct.', nn: 'Ani jedna z vašich karet není lehká: oba si teď do vztahu nesete svou zátěž.' },
-  bondgap: { pp: 'To, co vás spojuje, je silné, a to, co stojí mezi vámi, není velké – to je dobrý základ.', pn: 'Pouto je pevné a to, co stojí mezi vámi, je skutečné. O to první se dá opřít, až se to druhé otevře.', np: 'To, co mezi vámi stojí, není velké – víc péče teď potřebuje to, co vás má držet.', nn: 'To, co rozděluje, je teď hlasitější než to, co spojuje. O to víc má smysl začít malým krokem.' },
-  giftchallenge: { pp: 'Dar je štědrý a výzva nevypadá hrozivě – tohle období ti přeje.', pn: 'Dar a výzva patří k sobě: to první ti pomůže právě s tím druhým.', np: 'Výzva není těžká; spíš půjde o to, najít dar tam, kde na první pohled není vidět.', nn: 'Dar i výzva jsou náročnější karty – bude to období, které tě hodně naučí.' },
-  releasekeep: { pp: 'Pustit i nést si máš dobré věci – vybíráš tedy mezi dobrým a ještě lepším.', pn: 'Je to zvláštní dvojice: pouštíš to lehčí a neseš si to těžší. Zkus si říct, k čemu ti to těžší ještě má být.', np: 'Dohromady to dává smysl: odložíš to těžké a uvolní se ti ruce pro to dobré.', nn: 'Ani jedno není lehké – o to víc záleží na tom, abys nenesla dál víc, než musíš.' },
-  giveneed: { pp: 'Dávání a braní jsou tu v rovnováze.', pn: 'Dávat ti jde lehčeji než říct si o své – nezapomínej na sebe.', np: 'Pro sebe toho chceš málo, těžší je teď dávat – nepřepínej se.', nn: 'Dávat i říkat si o své je teď těžké; začni tím menším z obojího.' },
-  trip: { pp: 'Vyrážíš v dobré náladě a v dobré se i vrátíš.', pn: 'Vyrážíš lehce a vrátíš se s něčím k přemýšlení – cesta tě něco naučí.', np: 'Vyrážíš s tíhou, ale přivezeš si něco lehčího: cesta ti udělá dobře.', nn: 'Úplně lehká cesta to nebude, ale i taková něco dá – nepřeplňuj si plán.' },
-  care: { pp: 'Ocenění je tu silnější než přísnost – zkus mu věřit.', pn: 'Máš co ocenit, a přesto jsi na sebe přísná: až si zase začneš něco vyčítat, vzpomeň si na to první.', np: 'Přísnost není velká, jen ocenění teď přichází ztuha – o to víc si ho dopřej.', nn: 'Přísnost je teď hlasitější než ocenění. Právě proto tu je laskavý krok.' },
-  balance: { pp: '{A} a {b} táhnou stejným směrem.', pn: '{A} má teď víc síly než {b} – {b} si říká o pozornost.', np: '{B} má teď víc síly než {a} – {a} si říká o pozornost.', nn: '{A} ani {b} teď nemají moc síly – obojímu dopřej péči.' },
+  helpblock: { o: 'Opora a překážka jsou zhruba v rovnováze – rozhodne, čemu z toho dáš víc pozornosti.', pp: 'Opora je pevná a brzda nevelká – poměr sil je na tvé straně.', pn: 'Máš se o co opřít a překážka je skutečná. Ber je jako dvojici: s tím prvním jdi na to druhé.', np: 'Brzda není velká, ale ani opora teď není silná – nic tě nezastaví, jen tě to samo neponese.', nn: 'To, co brzdí, teď váží víc než to, co pomáhá. Nečekej, že se to vyřeší samo – o to víc záleží na tom, co uděláš ty.' },
+  goalout: { o: 'Cíl a výsledek si neodporují, ale ani se úplně nekryjí – hodně ještě záleží na tom, co uděláš ty.', pp: 'Tvoje přání a směr, kterým se věci ubírají, se potkávají – jdeš tam, kam chceš.', pn: 'Mezi tím, co si přeješ, a tím, kam to zatím vede, je mezera. Ve svých rukou máš vlastní postoj – tam se dá směr změnit.', np: 'Zajímavé je, že to směřuje k lepšímu, než s čím sama počítáš. Možná si můžeš dovolit chtít víc.', nn: 'Cíl ani výsledek teď nejsou lehké karty: je to delší cesta a vyplatí se po ní jít malými kroky.' },
+  nowout: { o: 'Od dneška k výsledku se toho samo moc nezmění – směr určíš tím, jak naložíš s radou.', pp: 'Od dneška k výsledku vede plynulá cesta – stačí pokračovat.', pn: 'Teď je ti lépe, než kam to zatím směřuje. Vezmi radu vážně, dokud máš sílu něco změnit.', np: 'Mezi dneškem a výsledkem je skok k lepšímu: něco se cestou obrátí, a rada říká co.', nn: 'Dnešek ani výsledek nejsou lehké; změna tu nepřijde sama a začíná u rady.' },
+  selfother: { o: 'Vaše karty se nepřetahují, jen každá mluví o něčem jiném.', pp: 'Obě vaše karty jsou vlídné – stojíte ve vztahu na podobném místě.', pn: 'Tobě je ve vztahu teď lehčeji než tomu druhému – aspoň tak, jak ho vidíš ty.', np: 'Ten druhý ti připadá ve větší pohodě, než jak se cítíš ty sama. Stojí za to mu to říct.', nn: 'Ani jedna z vašich karet není lehká: oba si teď do vztahu nesete svou zátěž.' },
+  bondgap: { o: 'Mezi tím, co spojuje, a tím, co rozděluje, je to teď vyrovnané.', pp: 'To, co vás spojuje, je silné, a to, co stojí mezi vámi, není velké – to je dobrý základ.', pn: 'Pouto je pevné a to, co stojí mezi vámi, je skutečné. O to první se dá opřít, až se to druhé otevře.', np: 'To, co mezi vámi stojí, není velké – víc péče teď potřebuje to, co vás má držet.', nn: 'To, co rozděluje, je teď hlasitější než to, co spojuje. O to víc má smysl začít malým krokem.' },
+  giftchallenge: { o: 'Dar a výzva jsou si blízko – možná je to jedna a tatáž věc ze dvou stran.', pp: 'Dar je štědrý a výzva nevypadá hrozivě – tohle období ti přeje.', pn: 'Dar a výzva patří k sobě: to první ti pomůže právě s tím druhým.', np: 'Výzva není těžká; spíš půjde o to, najít dar tam, kde na první pohled není vidět.', nn: 'Dar i výzva jsou náročnější karty – bude to období, které tě hodně naučí.' },
+  releasekeep: { o: 'Mezi tím, co pustit, a tím, co nést dál, není ostrá hranice – rozhodni podle toho, co ti dává sílu.', pp: 'Pustit i nést si máš dobré věci – vybíráš tedy mezi dobrým a ještě lepším.', pn: 'Je to zvláštní dvojice: pouštíš to lehčí a neseš si to těžší. Zkus si říct, k čemu ti to těžší ještě má být.', np: 'Dohromady to dává smysl: odložíš to těžké a uvolní se ti ruce pro to dobré.', nn: 'Ani jedno není lehké – o to víc záleží na tom, abys nenesla dál víc, než musíš.' },
+  giveneed: { o: 'Mezi dáváním a braním tu není velký rozdíl.', pp: 'Dávání a braní jsou tu v rovnováze.', pn: 'Dávat ti jde lehčeji než říct si o své – nezapomínej na sebe.', np: 'Pro sebe toho chceš málo, těžší je teď dávat – nepřepínej se.', nn: 'Dávat i říkat si o své je teď těžké; začni tím menším z obojího.' },
+  trip: { o: 'Vrátíš se v podobné náladě, v jaké vyrážíš – jen o zkušenost bohatší.', pp: 'Vyrážíš v dobré náladě a v dobré se i vrátíš.', pn: 'Vyrážíš lehce a vrátíš se s něčím k přemýšlení – cesta tě něco naučí.', np: 'Vyrážíš s tíhou, ale přivezeš si něco lehčího: cesta ti udělá dobře.', nn: 'Úplně lehká cesta to nebude, ale i taková něco dá – nepřeplňuj si plán.' },
+  care: { o: 'Ocenění a přísnost jsou teď zhruba v rovnováze – přidej na stranu ocenění.', pp: 'Ocenění je tu silnější než přísnost – zkus mu věřit.', pn: 'Máš co ocenit, a přesto jsi na sebe přísná: až si zase začneš něco vyčítat, vzpomeň si na to první.', np: 'Přísnost není velká, jen ocenění teď přichází ztuha – o to víc si ho dopřej.', nn: 'Přísnost je teď hlasitější než ocenění. Právě proto tu je laskavý krok.' },
+  balance: { o: ['{A} a {b} si teď nepřekážejí, ale ani se moc nepodporují.', '{A} a {b} stojí vedle sebe bez velkého napětí.'], pp: ['{A} a {b} táhnou stejným směrem.', '{A} a {b} jsou spolu v souladu.'],
+    pn: ['{A} má teď víc síly než {b} – {b} si říká o pozornost.', '{A} teď vede a {b} zůstává pozadu.'], np: ['{B} má teď víc síly než {a} – {a} si říká o pozornost.', '{B} teď vede a {a} zůstává pozadu.'],
+    nn: ['{A} ani {b} teď nemají moc síly – obojímu dopřej péči.', '{A} i {b} potřebují nabrat sílu.'] },
   // Minulost × budoucnost: jde nálada nahoru, nebo dolů?
-  trend: (a, b) => b.val > a.val ? 'Nálada jde od těžšího k lehčímu – to nejhorší je nejspíš za tebou.' : b.val < a.val ? 'Nálada cestou těžkne: vyplatí se připravit na to, co přichází, už teď.' : b.val > 0 ? 'Všechny tři doby na sebe navazují v dobrém.' : 'Mezi minulostí a budoucností se toho moc nemění – změnu sem musíš vnést ty.',
+  trend: (a, b) => b.val > a.val ? (a.val < 0 ? 'Nálada jde od těžšího k lehčímu – to nejhorší je nejspíš za tebou.' : 'Nálada se cestou zvedá – směřuje to k lehčímu.')
+    : b.val < a.val ? (b.val < 0 ? 'Nálada cestou těžkne: vyplatí se připravit na to, co přichází, už teď.' : 'Po lehčím období přichází klidnější a vážnější – počítej s tím.')
+    : b.val > 0 ? 'Začátek i konec téhle cesty jsou lehké karty – směr je dobrý.' : 'Mezi minulostí a budoucností se toho moc nemění – změnu sem musíš vnést ty.',
 };
 // Podklady pro souhrn: karty s větami, vyzněním a názvem pozice; x = rozpracovaný výklad nebo záznam deníku.
 function sumCtx(key, x) {
@@ -1071,8 +1116,9 @@ function sumCtx(key, x) {
   const pick = (arr, salt) => { let h = 2166136261; const s = seed + '|' + salt; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); h ^= h >>> 15; return arr[(h >>> 0) % arr.length]; };
   const cs = x.cards.map((k, i) => {
     const c = BY_ID[k.id], t = CARD_SUM[k.id] || [], rev = !!k.rev, lean = leanOf(k), sg = (t[4] || '')[rev ? 1 : 0];
-    const sign = sg === '+' ? 1 : sg === '-' ? -1 : sg === '0' ? 0 : Math.sign(SUM_TONE[lean]), name = esc(cardName(c));
-    return { c, rev, lean, sign, major: !!c.major, val: lean === 'm' ? sign * .5 : SUM_TONE[lean], name, pos: esc(pos[i][0]),
+    const yn = SUM_TONE[lean], sign = sg === '+' ? 1 : sg === '-' ? -1 : sg === '0' ? 0 : Math.sign(yn), name = esc(cardName(c));
+    return { c, rev, lean, sign, major: !!c.major, val: sign * (yn === sign ? 1 : .5), name, // plná váha jen tehdy, když tabulka ano–ne (YN) říká totéž co věta karty
+      pos: esc(pos[i][0]),
       np: esc((rev ? t[2] : t[0]) || (rev ? 'zadržené nebo obrácené dovnitř: ' : '') + c.kw), adv: esc((rev ? t[3] : t[1]) || 'vzít si z té karty to, co ti teď pomůže'),
       n: `(<b>${name}</b>${rev ? ' obráceně' : ''})`, k: `${rev ? 'obrácená ' : ''}karta <b>${name}</b>` };
   });
@@ -1085,9 +1131,9 @@ function sumCtx(key, x) {
   // Úvodní věta o celkovém vyznění + jeden postřeh (obrácené karty, velká arkána, převaha barvy).
   T.intro = () => {
     const maj = cs.filter(d => d.major).length, rv = cs.filter(d => d.rev).length;
-    const tone = avg >= .35 ? pick(['Celkově je to vlídný výklad – většina karet ti přeje.', 'Karty vyznívají převážně příznivě.', 'Vyznění je světlé: dobrých karet je tu víc než těžkých.'], 'tone')
-      : avg <= -.3 ? pick(['Je to náročnější výklad – karty mluví o těžkostech, ale ukazují i, co s nimi.', 'Vyznění je vážnější: těžkých karet je tu víc než lehkých.', 'Lehké čtení to není, ale právě takové výklady bývají nejužitečnější.'], 'tone')
-      : pick(['Vyznění je smíšené – světlo a stín tu leží vedle sebe.', 'Karty nejsou jednoznačné: něco ti přeje a něco brzdí.', 'Je to výklad se dvěma tvářemi, lehčí i těžší.'], 'tone');
+    const tone = avg >= .35 ? pick(['Celkově je to vlídný výklad – většina karet ti přeje.', 'Karty vyznívají převážně příznivě.', 'Vyznění je světlé – dobrých karet je tu víc než těžkých.'], 'tone')
+      : avg <= -.3 ? pick(['Je to náročnější výklad – karty mluví o těžkostech, ale ukazují i, co s nimi.', 'Vyznění je vážnější – těžkých karet je tu víc než lehkých.', 'Lehké čtení to není, ale právě takové výklady bývají nejužitečnější.'], 'tone')
+      : pick(['Vyznění je smíšené – světlo a stín tu leží vedle sebe.', 'Karty nejsou jednoznačné – něco ti přeje a něco brzdí.', 'Je to výklad se dvěma tvářemi, lehčí i těžší.'], 'tone');
     let note = '';
     if (n >= 3) {
       const su = SUITS.map(s => [s, cs.filter(d => d.c.suit === s.id).length]).sort((a, b) => b[1] - a[1])[0];
@@ -1109,11 +1155,11 @@ function sumRole(T, role, i, lead) {
     return `${open} ${d.rev ? 'obrácená' : r.pol > 0 ? 'těžší' : 'lehká'} karta <b>${d.name}</b>: ${txt}. ${T.pick(r.miss[d.rev ? 'rev' : 'up'], 'm' + salt)}`;
   }
   const l = Array.isArray(lead) ? T.pick(lead, 'l' + salt) : lead || (r.leads.length ? T.pick(r.leads, 'l' + salt) : d.pos);
-  return l.includes('{k}') ? `${cap(l.replace('{k}', d.k))} – ${txt}.` : `${l}: ${txt} ${d.n}.`;
+  return (l.includes('{k}') ? `${cap(l.replace('{k}', d.k))}${sumDash(txt)}.` : `${l}: ${txt} ${d.n}.`) + (r.hard && d.sign < 0 ? ' ' + T.pick(r.hard, 'h' + salt) : '');
 }
 function sumCmp(T, type, i, j) {
   const a = T.cs[i], b = T.cs[j], t = SUM_CMP[type]; if (!t || !a || !b) return '';
-  const s = typeof t === 'function' ? t(a, b) : t[(a.val > 0 ? 'p' : 'n') + (b.val > 0 ? 'p' : 'n')];
+  const v = typeof t === 'function' ? t(a, b) : t[a.val && b.val ? (a.val > 0 ? 'p' : 'n') + (b.val > 0 ? 'p' : 'n') : 'o'], s = Array.isArray(v) ? v[i % v.length] : v; // víc variant: střídají se podle pozice
   return s.replace(/\{A\}/g, cap(a.pos)).replace(/\{B\}/g, cap(b.pos)).replace(/\{a\}/g, a.pos.toLowerCase()).replace(/\{b\}/g, b.pos.toLowerCase())
     + (a.major && b.major ? ' Obě karty jsou z velké arkány – tady je těžiště výkladu.' : '');
 }
@@ -1124,9 +1170,10 @@ function sumAreas(T, idx) {
   if (bad.length) out.push(`O pozornost si ${bad.length === 1 ? 'říká' : 'říkají'}: ${listAnd(bad.map(nm))}.`);
   if (!ok.length && !bad.length) out.push('Žádná oblast výrazně nevybočuje – je to vyrovnaný obrázek.');
   const lo = idx.reduce((a, i) => cs[i].val < cs[a].val ? i : a), hi = idx.reduce((a, i) => cs[i].val > cs[a].val ? i : a);
-  if (cs[lo].val < 0) out.push(`Nejvíc péče si žádá „${cs[lo].pos}“ – ${cs[lo].np} ${cs[lo].n}. Pomůže ti ${cs[lo].adv}.`);
+  T.used = [cs[lo].val < 0 ? lo : -1, cs[hi].val > 0 ? hi : -1]; // o těchhle pozicích už byla řeč – další věta o nich se vynechá
+  if (cs[lo].val < 0) out.push(`Nejvíc péče si žádá „${cs[lo].pos}“${sumDash(cs[lo].np)} ${cs[lo].n}. Pomůže ti ${cs[lo].adv}.`);
   else if (ok.length) out.push('Nic tu vyloženě nevázne.');
-  if (cs[hi].val > 0 && hi !== lo) out.push(`Nejvíc síly máš teď tady: „${cs[hi].pos}“ – ${cs[hi].np} ${cs[hi].n}.`);
+  if (cs[hi].val > 0 && hi !== lo) out.push(`Nejvíc síly teď má „${cs[hi].pos}“${sumDash(cs[hi].np)} ${cs[hi].n}.`);
   const maj = idx.filter(i => cs[i].major);
   if (maj.length && maj.length <= 2 && maj.length < idx.length) out.push(`Velká arkána (${listAnd(maj.map(nm))}) ukazuje, kde je teď těžiště.`);
   return out;
@@ -1161,7 +1208,7 @@ const SUM_SPECIAL = {
     if (maj.length && maj.length <= 3) out.push(`Velká arkána vyšla na ${maj.length === 1 ? 'den' : 'dny'}: ${listAnd(maj.map(day))} – tam se bude dít něco podstatnějšího.`);
     const w = heavy.length ? heavy.reduce((a, i) => cs[i].val < cs[a].val ? i : a) : -1;
     out.push(w < 0 ? `Do týdne si vezmi radu první karty: ${cs[0].adv}.` : `Pro nejtěžší den (${day(w)}) si vezmi radu jeho karty: ${cs[w].adv} ${cs[w].n}.`);
-    return [`${T.intro()} Týden otevírá ${cs[0].k} – ${cs[0].np}. Uzavírá ho ${last.k} – ${last.np}.`, out.join(' ')];
+    return [`${T.intro()} Týden otevírá ${cs[0].k}${sumDash(cs[0].np)}. Uzavírá ho ${last.k}${sumDash(last.np)}.`, out.join(' ')];
   },
   year(T) {
     const cs = T.cs, m0 = T.sp.months, y = cs[0], mon = i => esc(T.pos[i][0].split(' ')[0].toLowerCase()), qs = [];
@@ -1169,13 +1216,13 @@ const SUM_SPECIAL = {
       const ix = [a, a + 1, a + 2], s = ix.reduce((t, i) => t + cs[i].val, 0);
       const key = ix.find(i => cs[i].major) || ix.reduce((b, i) => Math.abs(cs[i].val) > Math.abs(cs[b].val) ? i : b);
       const mood = s >= 1 ? T.pick(['přející čtvrtletí', 'lehčí období'], 'q' + a) : s <= -1 ? T.pick(['náročnější čtvrtletí', 'období, které dá zabrat'], 'q' + a) : T.pick(['střídavé čtvrtletí', 'období bez velkých výkyvů'], 'q' + a);
-      qs.push(`<b>${cap(mon(a))} až ${mon(a + 2)}:</b> ${mood}; nejvýrazněji vychází ${mon(key)} – ${cs[key].np} ${cs[key].n}.`);
+      qs.push(`<b>${cap(mon(a))} až ${mon(a + 2)}:</b> ${mood}; ${s >= 1 && cs[key].val < 0 ? 'pozor jen na' : s <= -1 && cs[key].val > 0 ? 'světlým bodem je' : 'nejvýrazněji vychází'} ${mon(key)}${sumDash(cs[key].np)} ${cs[key].n}.`);
     }
     const ms = cs.map((d, i) => i).slice(m0), good = ms.filter(i => cs[i].val >= 1).slice(0, 5), hard = ms.filter(i => cs[i].val <= -1).slice(0, 5), end = [];
     if (good.length) end.push(`Nejvíc ti ${good.length === 1 ? 'přeje' : 'přejí'}: ${listAnd(good.map(mon))}.`);
     if (hard.length) end.push(`Víc sil si šetři na: ${listAnd(hard.map(mon))}.`);
     end.push('Nesnaž se pochopit celý rok najednou – vracej se k němu měsíc po měsíci.');
-    return [`${T.intro()} Celým rokem tě provází ${y.k} – ${y.np}. Její rada na celý rok: ${y.adv}.`, qs.join(' '), end.join(' ')];
+    return [`${T.intro()} Celým rokem tě provází ${y.k}${sumDash(y.np)}. Její rada na celý rok: ${y.adv}.`, qs.join(' '), end.join(' ')];
   },
   // Rozhodování: dvě cesty vedle sebe (groups = pozice [co nabízí, co stojí, kam vede] pro každou možnost).
   ab(T) {
@@ -1190,7 +1237,7 @@ const SUM_SPECIAL = {
     const sum = gi => g[gi].reduce((t, i) => t + cs[i].val, 0), d = sum(0) - sum(1), w = d > 0 ? 0 : 1, e = cs[g[0][2]].val - cs[g[1][2]].val;
     const cmp = Math.abs(d) >= 1 ? `Lehčeji teď vyznívá ${nm(w)}. Neznamená to, že je správná – jen že tě nejspíš bude stát méně sil.${Math.abs(e) >= 1 && (e > 0 ? 0 : 1) !== w ? ` Pozor ale na konec cesty: k lepšímu místu vede spíš ${nm(1 - w)}.` : ''}`
       : 'Obě cesty vyznívají podobně – karty tu za tebe nerozhodnou. Vyber podle toho, co je důležité tobě.';
-    return [T.open(`Ty sama v tom teď stojíš takhle: ${me.np} ${me.n}.`), path(0), path(1), `${cmp} Karty neurčují, kterou cestu zvolit – ukazují jen, co která obnáší.`];
+    return [`${T.open('Karty tu kladou dvě cesty vedle sebe.')} Ty sama v tom teď stojíš takhle: ${me.np} ${me.n}.`, path(0), path(1), `${cmp} Karty neurčují, kterou cestu zvolit – ukazují jen, co která obnáší.`];
   },
 };
 // Souhrn jako odstavce. plain = bez rolí: pozice po řadě a celkové vyznění (pojistka pro rozložení bez pole „sum“).
@@ -1206,7 +1253,7 @@ function summaryParas(key, x, plain) {
     if (p === '|') paras.push([]);
     else if (p[0] === 'cmp') add(sumCmp(T, p[1], p[2], p[3]));
     else if (p[0] === 'areas') sumAreas(T, p[1]).forEach(add);
-    else add(sumRole(T, p[0], p[1], p[2]));
+    else if (!(T.used || []).includes(p[1])) add(sumRole(T, p[0], p[1], p[2]));
   });
   const end = (!plain && sp.sumEnd) || (count < 6 ? T.pick(['Ber to jako pohled, ne jako předpověď – rozhodnutí je na tobě.', 'Karty ukazují směr, ne hotovou věc; poslední slovo máš ty.', 'Nic z toho není dané: je to obrázek dneška a ty do něj můžeš zasáhnout.'], 'end') : '');
   if (end) { if (split) paras.push([]); add(end); }
@@ -1257,6 +1304,7 @@ function readHTML() {
     ${sp.bday && !R.who && S.birth ? (() => { const c = majorNo(birthCards(S.birth).yr); return `<p class="center small muted">Tvoje karta roku ${new Date().getFullYear()} je <button data-a="card" data-id="${c.id}" style="color:var(--gold);font-weight:700;text-decoration:underline">${esc(cardName(c))}</button> – porovnej ji s tématem roku.</p>`; })() : ''}
     ${all ? '' : `<p class="center muted">${R.manual ? 'Klepni na ＋ a vyber kartu, kterou sis vytáhla.' : (sp.layout && !sp.layout.nonum ? 'Klepni na kartu a otoč ji. Ber to pomalu, jednu po druhé – nejlépe podle čísel.' : 'Klepni na kartu a otoč ji. Ber to pomalu, jednu po druhé.')}</p>`}
     ${sp.lean && k0 && k0.id && k0.open ? leanHTML(k0, leanOf(k0)) : ''}
+    ${all ? summaryHTML(R.spread, R) : ''}
     ${details}
     ${all ? `<div class="panel glow"><h3>💡 Jak karty číst ${pos.length > 1 ? 'dohromady' : ''}</h3><ul class="tips">${readTips().map(t => `<li>${t}</li>`).join('')}</ul></div>
       ${aiPanelHTML(R)}
@@ -1279,6 +1327,7 @@ function journalHTML(j) {
     ${spreadHTML(sp, pos, i => { const k = j.cards[i]; return `<button data-a="card" data-id="${k.id}" data-rev="${k.rev ? 1 : ''}" style="width:100%;display:block" aria-label="${esc(pos[i][0] + ': ' + cardName(BY_ID[k.id]))}">${cardEl(BY_ID[k.id], { rev: k.rev })}</button>`; },
       i => { const k = j.cards[i]; return `<div style="margin-top:6px"><b>${esc(cardName(BY_ID[k.id]))}</b>${k.rev ? '<br><span class="tag">obrácená</span>' : ''}</div>`; })}
     ${sp.lean ? leanHTML(j.cards[0], j.lean) : ''}
+    ${summaryHTML(j.spread, j)}
     ${j.cards.map((k, i) => `<div class="panel"><span class="small" style="color:var(--gold);font-weight:700">${numOf(sp, i)}${esc(pos[i][0])}</span>${sp.layout ? ` <span class="small muted">· ${esc(pos[i][1])}</span>` : ''}<h3>${esc(cardName(BY_ID[k.id]))}${k.rev ? ' <span class="tag">obrácená</span>' : ''}</h3><p class="small">${esc(k.rev ? BY_ID[k.id].rv : BY_ID[k.id].up)}</p></div>`).join('')}
     ${aiPanelHTML(j)}
     <label class="f" for="jnotes">Moje poznámky</label><textarea id="jnotes" placeholder="Co tě u karet napadlo? Jak to nakonec dopadlo?">${esc(j.notes)}</textarea>
