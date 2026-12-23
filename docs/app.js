@@ -244,7 +244,7 @@ function vRead() {
     <h2 style="margin-top:22px">📔 Deník výkladů</h2>
     ${S.journal.length ? S.journal.map(j => `<button class="jentry" data-a="jopen" data-id="${j.id}">
         <span class="thumbs${j.cards.length > 10 ? ' many lots' : j.cards.length > 3 ? ' many' : ''}"${j.cards.length > 5 && j.cards.length <= 10 ? ` style="grid-template-columns:repeat(${Math.ceil(j.cards.length / 2)},22px)"` : ''}>${j.cards.map(k => cardEl(BY_ID[k.id], { rev: k.rev })).join('')}</span>
-        <span class="grow"><span class="small muted">${niceDate(j.ts)} · ${esc(SPREADS[j.spread].name)}${j.who ? ' · pro: ' + esc(j.who) : ''}</span><br><b>${esc(j.question || 'Bez otázky')}</b>
+        <span class="grow"><span class="small muted">${niceDate(j.ts)} · ${esc(spreadName(j.spread, j))}${j.who ? ' · pro: ' + esc(j.who) : ''}</span><br><b>${esc(j.question || 'Bez otázky')}</b>
         ${j.notes ? `<br><span class="small muted">${esc(j.notes.slice(0, 70))}${j.notes.length > 70 ? '…' : ''}</span>` : ''}</span></button>`).join('')
       : '<div class="panel center"><p style="font-size:2rem;margin:0">📔</p><p class="muted">Deník je zatím prázdný. Po prvním výkladu si sem uložíš otázku, karty i své poznámky.</p></div>'}`;
 }
@@ -420,6 +420,7 @@ function quizFinish() {
 //   opts   – pojmenovatelné možnosti ({A}, {B} v názvech pozic a v návodu), groups – skupiny pozic k porovnání;
 //   fit    – barva, která k pozici „patří“;  moon – ukáže nejbližší novoluní/úplněk;  bday, begin – drobné doplňky v nápovědě
 //   work   – postřehy k barvám ve výkladu Práce a peníze;  elements – u čtyř živlů řekne, který živel vázne (obrácená karta)
+//   back   – ohlédnutí za měsícem: do záznamu se uloží měsíc, za kterým se ohlíží ({m} v návodu = jeho název)
 // Klíč (one, ppf…) se ukládá do deníku – už použitý klíč nikdy neměň ani nemaž.
 const SPREADS = {
   one: { group: 0, name: 'Jedna karta', emoji: '☝️', level: 'pro začátek', desc: 'Rychlá odpověď nebo rada. Ideální pro začátek.',
@@ -577,6 +578,19 @@ const SPREADS = {
       'Dělala sis výklad o novoluní? Najdi ho v deníku a porovnej svůj tehdejší záměr s tím, co dozrálo. A zapiš si do poznámek, co pouštíš.',
     ],
     story: [['Dozrálo', 0], ['děkuji za', 1], ['pouštím', 2], ['nesu si', 3]] },
+  month: { group: 1, name: 'Ohlédnutí za měsícem', emoji: '🔙', level: 'pro začátek', desc: 'Co se v uplynulém měsíci povedlo, co ses naučila, co pustit a co si vzít do dalšího.',
+    back: true, // do záznamu se uloží měsíc, za kterým se ohlíží (do 10. dne v měsíci je to ten předchozí)
+    ask: 'Například: Co mi přinesl uplynulý měsíc?',
+    hint: 'Hodí se na konci měsíce nebo v prvních dnech nového. Do desátého dne se ohlížíš za minulým měsícem, potom už za tím, který právě běží.',
+    pos: [['Co se povedlo', 'Co se ti v tomto měsíci podařilo, z čeho můžeš mít radost', 'Povedlo se'], ['Co jsem se naučila', 'Co ti měsíc ukázal, jakou zkušenost ti dal', 'Naučila se'], ['Co pustit', 'Co už s sebou do dalšího měsíce nepotřebuješ nést', 'Pustit'], ['Co si vzít dál', 'Co se osvědčilo a má s tebou jít do dalšího měsíce', 'Vzít dál']],
+    layout: { cols: 2, at: [[1, 1], [2, 1], [1, 2], [2, 2]] },
+    guide: [
+      'Ohlížíš se za měsícem <b>{m}</b>. Horní řada je <b>ohlédnutí</b>, dolní řada <b>výhled</b> do dalšího měsíce.',
+      '<b>1. Nejdřív se oceň (horní řada):</b> povedlo se ti to, o čem mluví {0}, a naučila ses to, co ukazuje {1}. U obou se chvíli zastav – i malý úspěch se počítá.',
+      '<b>2. Pak spoj dolní dvojici:</b> pustit máš to, o čem mluví {2}. Tím uděláš místo pro to, co si bereš dál: {3}.',
+      'Zapiš si do poznámek <b>jednu větu</b> o uplynulém měsíci. Za měsíc si udělej nové ohlédnutí, tohle najdi v deníku a porovnej je.',
+    ],
+    story: [['Povedlo se', 0], ['naučila jsem se', 1], ['pouštím', 2], ['beru si dál', 3]] },
   bday: { group: 1, name: 'Výklad k narozeninám', emoji: '🎂', level: 'mírně pokročilé', bday: true, desc: 'Šest karet pro nový rok života. Sobě, nebo někomu jako dárek.',
     ask: 'Například: Co mi přinese můj nový rok?',
     hint: 'Hodí se kolem narozenin – tvých, nebo někoho blízkého. Když vykládáš jako dárek, napiš jméno nahoře do kolonky „Pro koho vykládám?“.',
@@ -694,8 +708,16 @@ function moonLine(sp) {
 }
 const MONTHS = ['leden', 'únor', 'březen', 'duben', 'květen', 'červen', 'červenec', 'srpen', 'září', 'říjen', 'listopad', 'prosinec'];
 const DAYS = ['neděle', 'pondělí', 'úterý', 'středa', 'čtvrtek', 'pátek', 'sobota'], DAYS_SHORT = ['ne', 'po', 'út', 'st', 'čt', 'pá', 'so'];
-const startOf = (key, d = new Date()) => SPREADS[key].days ? dstr(d) : ym(d);
+const startOf = (key, d = new Date()) => SPREADS[key].days ? dstr(d) : SPREADS[key].back ? ym(new Date(d.getFullYear(), d.getMonth() - (d.getDate() <= 10 ? 1 : 0), 1)) : ym(d);
 const ym = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
+// Ohlédnutí za měsícem: název měsíce s rokem, za kterým se výklad ohlíží (x = rozpracovaný výklad nebo záznam deníku); jinde prázdný text.
+function backMonth(key, x) {
+  if (!SPREADS[key].back) return '';
+  const [y, m] = ((x && x.start) || startOf(key)).split('-').map(Number);
+  return MONTHS[m - 1] + ' ' + y;
+}
+// Název výkladu do deníku – u ohlédnutí i s měsícem.
+const spreadName = (key, x) => SPREADS[key].name + (SPREADS[key].back ? ': ' + backMonth(key, x) : '');
 // Pozice rozložení i s názvy měsíců (u výkladu na rok podle měsíce, kdy vznikl).
 function spreadPos(key, x) {
   const sp = SPREADS[key], start = x && x.start;
@@ -771,6 +793,7 @@ function readSetupHTML() {
     <h2 style="margin-top:18px">Vybráno: ${esc(cur.name)}</h2>
     ${cur.hint ? `<div class="fb mid small">💡 ${esc(cur.hint)}</div>` : ''}
     ${cur.moon ? `<div class="fb mid small">${moonLine(cur)}</div>` : ''}
+    ${cur.back ? `<div class="fb mid small">🗓️ Dnes se ohlédneš za měsícem: <b>${esc(backMonth(R.spread))}</b></div>` : ''}
     ${cur.opts ? cur.opts.map((o, i) => `<label class="f" for="ropt${i}">${o} <span class="small muted">(nepovinné)</span></label><input type="text" id="ropt${i}" maxlength="30" autocomplete="off" placeholder="${esc(cur.optAsk[i])}" value="${esc(R.opts[i])}">`).join('') : ''}
     <p class="small muted">${karet(cur.pos.length)} · ${esc(cur.level)}</p>
     <h2 style="margin-top:18px">3. Jak vytáhneme karty?</h2>
@@ -790,7 +813,7 @@ function readTips() {
     return tips;
   }
   // Návod pro konkrétní rozložení: v jakém pořadí a po jakých skupinách číst.
-  (sp.guide || []).forEach(g => tips.push(g.replace(/\{([AB])\}/g, (m, a) => esc(optName(sp, R, a === 'A' ? 0 : 1))).replace(/\{p(\d+)\}/g, (m, i) => esc(pos[i][2] || pos[i][0])).replace(/\{(\d+)\}/g, (m, i) => `<b>${esc(cardName(cs[i]))}</b>${R.cards[i].rev ? ' (obrácená)' : ''}`)));
+  (sp.guide || []).forEach(g => tips.push(g.replace('{m}', esc(backMonth(R.spread, R))).replace(/\{([AB])\}/g, (m, a) => esc(optName(sp, R, a === 'A' ? 0 : 1))).replace(/\{p(\d+)\}/g, (m, i) => esc(pos[i][2] || pos[i][0])).replace(/\{(\d+)\}/g, (m, i) => `<b>${esc(cardName(cs[i]))}</b>${R.cards[i].rev ? ' (obrácená)' : ''}`)));
   // Čeho si všimnout v celku – funguje pro libovolný počet karet.
   const majNames = cs.filter(c => c.major).map(c => esc(cardName(c))).join(', ');
   if (maj === n) tips.push('<b>Samá velká arkána</b> – jde o zásadní životní období. Ber výklad vážně.');
@@ -895,6 +918,7 @@ function readHTML() {
   return `${R.who ? `<p class="center small muted" style="margin-bottom:0">Výklad pro: <b>${esc(R.who)}</b></p>` : ''}
     ${R.question ? `<p class="center"><span class="muted small">Otázka</span><br><b>${esc(R.question)}</b></p>` : ''}
     ${optsLegend(sp, R)}
+    ${sp.back ? `<p class="center small muted">Ohlížíš se za měsícem: <b>${esc(backMonth(R.spread, R))}</b></p>` : ''}
     ${spreadHTML(sp, pos, inner, under)}
     ${sp.bday && !R.who && S.birth ? (() => { const c = majorNo(birthCards(S.birth).yr); return `<p class="center small muted">Tvoje karta roku ${new Date().getFullYear()} je <button data-a="card" data-id="${c.id}" style="color:var(--gold);font-weight:700;text-decoration:underline">${esc(cardName(c))}</button> – porovnej ji s tématem roku.</p>`; })() : ''}
     ${all ? '' : `<p class="center muted">${R.manual ? 'Klepni na ＋ a vyber kartu, kterou sis vytáhla.' : (sp.layout && !sp.layout.nonum ? 'Klepni na kartu a otoč ji. Ber to pomalu, jednu po druhé – nejlépe podle čísel.' : 'Klepni na kartu a otoč ji. Ber to pomalu, jednu po druhé.')}</p>`}
@@ -915,7 +939,7 @@ function pickerHTML() {
 // ---------- Deník ----------
 function journalHTML(j) {
   const sp = SPREADS[j.spread], pos = spreadPos(j.spread, j);
-  return `<p class="muted small center">${niceDate(j.ts)} · ${esc(sp.name)}${j.who ? ` · pro: <b>${esc(j.who)}</b>` : ''}</p><h1 class="center">${esc(j.question || 'Bez otázky')}</h1>
+  return `<p class="muted small center">${niceDate(j.ts)} · ${esc(spreadName(j.spread, j))}${j.who ? ` · pro: <b>${esc(j.who)}</b>` : ''}</p><h1 class="center">${esc(j.question || 'Bez otázky')}</h1>
     ${optsLegend(sp, j)}
     ${spreadHTML(sp, pos, i => { const k = j.cards[i]; return `<button data-a="card" data-id="${k.id}" data-rev="${k.rev ? 1 : ''}" style="width:100%;display:block" aria-label="${esc(pos[i][0] + ': ' + cardName(BY_ID[k.id]))}">${cardEl(BY_ID[k.id], { rev: k.rev })}</button>`; },
       i => { const k = j.cards[i]; return `<div style="margin-top:6px"><b>${esc(cardName(BY_ID[k.id]))}</b>${k.rev ? '<br><span class="tag">obrácená</span>' : ''}</div>`; })}
@@ -929,7 +953,7 @@ function journalHTML(j) {
 function addJournal(spread, question, cards, notes, extra = {}) {
   const j = { id: 'j' + Date.now().toString(36) + rnd(1000), ts: Date.now(), spread, question: question.trim().slice(0, 300), cards: cards.map(k => ({ id: k.id, rev: !!k.rev })), notes: notes.trim().slice(0, 5000) };
   if (extra.who) j.who = extra.who.trim().slice(0, 40);
-  if (SPREADS[spread].months || SPREADS[spread].days) j.start = extra.start || startOf(spread);
+  if (SPREADS[spread].months || SPREADS[spread].days || SPREADS[spread].back) j.start = extra.start || startOf(spread);
   if (SPREADS[spread].opts && extra.opts && extra.opts.some(Boolean)) j.opts = [0, 1].map(i => String(extra.opts[i] || '').trim().slice(0, 30));
   if (SPREADS[spread].lean) j.lean = extra.lean || leanOf(j.cards[0]);
   S.journal.unshift(j); markActive(); save();
@@ -1080,6 +1104,7 @@ function sanitize() {
       const sp = SPREADS[j.spread], who = String(j.who || '').trim().slice(0, 40);
       if (who) o.who = who;
       if (sp.months) o.start = /^\d{4}-(0[1-9]|1[0-2])$/.test(j.start) ? j.start : ym(new Date(o.ts));
+      if (sp.back) o.start = /^\d{4}-(0[1-9]|1[0-2])$/.test(j.start) ? j.start : startOf(j.spread, new Date(o.ts));
       if (sp.days) o.start = validDay(j.start) ? j.start : dstr(new Date(o.ts));
       if (sp.opts && Array.isArray(j.opts) && j.opts.some(Boolean)) o.opts = [0, 1].map(i => String(j.opts[i] || '').trim().slice(0, 30));
       if (sp.lean) o.lean = LEAN[j.lean] ? j.lean : leanOf(o.cards[0]);
