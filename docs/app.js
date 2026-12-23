@@ -420,6 +420,7 @@ function quizFinish() {
 //   opts   – pojmenovatelné možnosti ({A}, {B} v názvech pozic a v návodu), groups – skupiny pozic k porovnání;
 //   fit    – barva, která k pozici „patří“;  moon – ukáže nejbližší novoluní/úplněk;  bday, begin – drobné doplňky v nápovědě
 //   work   – postřehy k barvám ve výkladu Práce a peníze;  elements – u čtyř živlů řekne, který živel vázne (obrácená karta)
+//   travel – výklad na cestu: upozorní na karty cest a pohybu a na karty klidu
 //   back   – ohlédnutí za měsícem: do záznamu se uloží měsíc, za kterým se ohlíží ({m} v návodu = jeho název)
 // Klíč (one, ppf…) se ukládá do deníku – už použitý klíč nikdy neměň ani nemaž.
 const SPREADS = {
@@ -650,6 +651,19 @@ const SPREADS = {
     ],
     story: [['Vycházím z', 0], ['nesu si', 1], ['pozor na', 2], ['první krok', 3], ['vyroste', 4]] },
   work: { group: 2, name: 'Práce a peníze', emoji: '💼', level: 'mírně pokročilé', work: true, desc: 'Kde teď v práci a s penězi stojíš, o co se můžeš opřít, co tě brzdí a jaká příležitost se nabízí.',
+  trip: { group: 1, name: 'Výklad na cestu', emoji: '🧳', level: 'mírně pokročilé', travel: true, desc: 'Před dovolenou, výletem, služební cestou i stěhováním do ciziny: co ti cesta nabídne a co si z ní přivezeš.',
+    ask: 'Například: Co mě čeká na dovolené u moře?',
+    hint: 'Pojmenuj v otázce, kam a kdy jedeš – třeba „Co mě čeká v červenci u moře?“ nebo „Jak dopadne služební cesta do Brna?“. Hodí se na dovolenou, výlet, služební cestu i stěhování do ciziny. Výklad si udělej pár dní před odjezdem a po návratu si do deníku dopiš, jak to dopadlo.',
+    pos: [['S čím vyrážím', 'Tvoje nálada a očekávání před odjezdem', 'Odjezd'], ['Co mi cesta nabídne', 'Co hezkého nebo důležitého tě na cestě čeká', 'Cesta'], ['Na co si dát pozor', 'Kde zpomalit a být pozorná', 'Pozor'], ['Co si vzít s sebou', 'Ne do kufru – postoj nebo vlastnost, která se ti bude hodit', 'Výbava'], ['Co si přivezu', 'Co si z cesty odneseš domů: zážitek, poznání nebo změnu', 'Přivezu']],
+    layout: { cols: 5, at: [[1, 2, 2], [2, 1, 2], [3, 2, 2], [4, 1, 2], [5, 2, 2]] },
+    guide: [
+      'Karty se vlní jako <b>cesta</b> – čti je zleva doprava, od odjezdu k návratu.',
+      '<b>1. Odjezd a cesta:</b> s čím vyrážíš, ukazuje {0}. Co ti cesta nabídne, říká {1}.',
+      '<b>2. Pozor a lék na něj:</b> {2} radí, kde být pozorná. {3} je to, co si máš vzít s sebou – postoj nebo vlastnost, která ti právě s tím pomůže.',
+      '<b>3. Jak tě cesta promění:</b> porovnej první a poslední kartu. Na začátku je {0}, na konci {4} – co se mezi nimi změnilo?',
+      '⚠️ <b>Karta u „Na co si dát pozor“ není předpověď neštěstí</b> – jen připomínka být pozorná. Pojištění, doklady a zdravý rozum karty nenahradí.',
+    ],
+    story: [['Vyrážím s', 0], ['cesta nabídne', 1], ['pozor na', 2], ['beru si', 3], ['přivezu si', 4]] },
     ask: 'Například: Jak si říct o přidáno? Mám hledat novou práci?',
     hint: 'Pojmenuj v otázce jednu konkrétní věc – třeba „Jak si říct o přidáno?“ nebo „Mám hledat novou práci?“. ⚠️ Výklad nenahrazuje finančního ani právního poradce. O důležitých penězích (půjčka, investice, smlouva, výpověď) se nerozhoduje podle karet – karty ti jen pomohou ujasnit si, co sama chceš.',
     pos: [['Kde teď stojím', 'Jak to s tvou prací a penězi vypadá právě teď', 'Kde stojím'], ['Co umím a co mám', 'Tvoje síla – schopnosti, zkušenosti a zázemí, o které se můžeš opřít', 'Moje síla'], ['Co mě brzdí', 'Co ti stojí v cestě – zvenku, nebo v tobě samotné', 'Brzdí'], ['Příležitost', 'Co se ti teď nabízí a čeho si možná ještě nevšímáš'], ['Rada', 'Co konkrétně můžeš udělat']],
@@ -888,6 +902,12 @@ function readTips() {
   if (sp.story) {
     const w = i => '„' + esc((R.cards[i].rev ? 'zablokované: ' : '') + cs[i].kw.split(', ')[0]) + '“';
     tips.push(`Zkus z karet složit jeden příběh. Kostra může být: <i>${sp.story.map(([lead, i]) => `${lead}: ${w(i)}`).join(' → ')}.</i> A teď to řekni vlastními slovy${n > 3 ? '' : ' jako jednu větu'}.`);
+  }
+  if (sp.travel) {
+    // Výklad na cestu: karty cest a pohybu proti kartám klidu.
+    const go = cs.filter(c => ['m00', 'm07', 'm21', 'w08', 's06'].includes(c.id) || (!c.major && c.num === 12)), rest = cs.filter(c => ['s04', 'c04', 'm09'].includes(c.id));
+    if (go.length) tips.push(`<b>Karty cest a pohybu</b> (${go.map(c => esc(cardName(c))).join(', ')}) – tahle cesta má vítr v zádech.`);
+    if (rest.length) tips.push(`<b>Karty klidu</b> (${rest.map(c => esc(cardName(c))).join(', ')}) – bude to spíš o odpočinku a tichu než o honbě za zážitky. Nech si v plánu volné chvíle.`);
   }
   return tips;
 }
