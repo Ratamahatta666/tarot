@@ -419,6 +419,7 @@ function quizFinish() {
 //   hidden – nenabízí se ve výběru (karta dne);  lean – první karta ukáže příklon ano/ne;  months, days – viz výklad na rok a na týden
 //   opts   – pojmenovatelné možnosti ({A}, {B} v názvech pozic a v návodu), groups – skupiny pozic k porovnání;
 //   fit    – barva, která k pozici „patří“;  moon – ukáže nejbližší novoluní/úplněk;  bday, begin – drobné doplňky v nápovědě
+//   work   – postřehy k barvám ve výkladu Práce a peníze
 // Klíč (one, ppf…) se ukládá do deníku – už použitý klíč nikdy neměň ani nemaž.
 const SPREADS = {
   one: { group: 0, name: 'Jedna karta', emoji: '☝️', level: 'pro začátek', desc: 'Rychlá odpověď nebo rada. Ideální pro začátek.',
@@ -634,6 +635,20 @@ const SPREADS = {
       '<b>Spoj varování s cílem:</b> {2} říká, na co si dát pozor, aby mohlo vyrůst to, co slibuje {4}.',
     ],
     story: [['Vycházím z', 0], ['nesu si', 1], ['pozor na', 2], ['první krok', 3], ['vyroste', 4]] },
+  work: { group: 2, name: 'Práce a peníze', emoji: '💼', level: 'mírně pokročilé', work: true, desc: 'Kde teď v práci a s penězi stojíš, o co se můžeš opřít, co tě brzdí a jaká příležitost se nabízí.',
+    ask: 'Například: Jak si říct o přidáno? Mám hledat novou práci?',
+    hint: 'Pojmenuj v otázce jednu konkrétní věc – třeba „Jak si říct o přidáno?“ nebo „Mám hledat novou práci?“. ⚠️ Výklad nenahrazuje finančního ani právního poradce. O důležitých penězích (půjčka, investice, smlouva, výpověď) se nerozhoduje podle karet – karty ti jen pomohou ujasnit si, co sama chceš.',
+    pos: [['Kde teď stojím', 'Jak to s tvou prací a penězi vypadá právě teď', 'Kde stojím'], ['Co umím a co mám', 'Tvoje síla – schopnosti, zkušenosti a zázemí, o které se můžeš opřít', 'Moje síla'], ['Co mě brzdí', 'Co ti stojí v cestě – zvenku, nebo v tobě samotné', 'Brzdí'], ['Příležitost', 'Co se ti teď nabízí a čeho si možná ještě nevšímáš'], ['Rada', 'Co konkrétně můžeš udělat']],
+    layout: { cols: 3, at: [[2, 2], [1, 2], [3, 2], [1, 1, 1, 2], [2, 1, 1, 2]] },
+    guide: [
+      'Karty tvoří <b>dvě patra</b>: dole je to, na čem teď stojíš (karty 1–3), nahoře to, kam můžeš jít dál (karty 4 a 5). Čti odspodu nahoru.',
+      '<b>1. Začni dole uprostřed:</b> {0} ukazuje, jak to s tvou prací a penězi vypadá právě teď.',
+      '<b>2. Síla proti brzdě (karty po stranách):</b> vlevo je, co umíš a máš – {1}, vpravo, co tě brzdí – {2}. Která z nich je teď silnější? A dá se tvou silou ta brzda povolit?',
+      '<b>3. Od příležitosti k radě (horní patro):</b> nabízí se ti {3}. Rada – {4} – říká, co pro to udělat. Čti je spolu, jako jednu větu.',
+      '<b>4. Spoj sílu s příležitostí:</b> právě s tím, co ukazuje {1}, se můžeš té příležitosti chopit.',
+      '⚠️ <b>Karty nejsou finanční ani právní poradce.</b> O půjčce, investici, smlouvě nebo výpovědi se poraď s odborníkem a rozhodni se podle čísel a faktů.',
+    ],
+    story: [['Stojím u', 0], ['opírám se o', 1], ['brzdí mě', 2], ['nabízí se', 3], ['rada', 4]] },
   daily: { name: 'Karta dne', hidden: true, pos: [['Karta dne', 'Téma dnešního dne']] },
 };
 const karet = n => n + (n === 1 ? ' karta' : n < 5 ? ' karty' : ' karet');
@@ -782,6 +797,14 @@ function readTips() {
     if (c3) tips.push(`<b>${esc(cardName(c3))}</b> je karta tvořivosti a hojnosti – ve výkladu pro tvořivost je to velmi dobré znamení.`);
     if (sw.suit === 's') tips.push('<b>Blok je v hlavě</b> (u „Co mě blokuje“ vyšly meče) – brzdí tě hlavně myšlenky: pochybnosti, srovnávání nebo vnitřní kritik.');
   }
+  if (sp.work) {
+    // Práce a peníze: co která barva znamená právě tady – zmíní se jen ta, která převažuje, nebo úplně chybí.
+    const about = { p: 'hmotné věci, peníze a jistotu', w: 'chuť do práce a tvoje vlastní plány', s: 'rozhodování, komunikaci a stres', c: 'vztahy na pracovišti a o to, jestli tě práce naplňuje' };
+    const miss = { p: 'peníze a jistota samy o sobě teď nejsou hlavní téma', w: 'chuť do práce a vlastní plány jsou teď stranou – zkus si říct, co tě na práci ještě baví', s: 'není tu velký stres ani těžké rozhodování', c: 'vztahy s lidmi v práci teď nehrají hlavní roli' };
+    const cnt = su => cs.filter(c => c.suit === su.id).length, none = SUITS.filter(su => !cnt(su));
+    SUITS.forEach(su => { const k = cnt(su); if (k >= 2) tips.push(`<b>${k}× ${esc(suitName(su.id).toLowerCase())}</b> – ve výkladu o práci a penězích to říká, že jde hlavně o ${about[su.id]}.`); });
+    if (none.length && none.length < 3) tips.push(`<b>Úplně chybí ${none.map(su => esc(suitName(su.id).toLowerCase())).join(' a ')}</b> – i to je zpráva: ${none.map(su => miss[su.id]).join('; ')}.`);
+  }
   if (sp.begin) {
     const go = cs.filter(c => c.id === 'm00' || c.id === 'm01' || (!c.major && (c.num === 1 || c.num === 11))), end = cs.filter(c => c.id === 'm21' || (!c.major && c.num === 10));
     if (go.length) tips.push(`<b>Karty začátku</b> (${go.map(c => esc(cardName(c))).join(', ')}) – esa, páže, Blázen a Mág potvrzují, že je na nový začátek správný čas.`);
@@ -799,7 +822,7 @@ function readTips() {
     if (mm.length && mm.length <= 5) tips.push(`Měsíce s velkou arkánou (${mm.join(', ')}) si v kalendáři označ – tam se bude dít něco podstatného.`);
   }
   const need = n <= 3 ? 2 : Math.max(3, Math.ceil(n * .4));
-  SUITS.forEach(su => { const k = cs.filter(c => c.suit === su.id).length; if (k >= need) tips.push(`<b>Převažují ${esc(suitName(su.id).toLowerCase())}</b> (${k}×, ${su.element}) – výklad se točí hlavně kolem: ${su.theme}.`); });
+  SUITS.forEach(su => { const k = cs.filter(c => c.suit === su.id).length; if (k >= need && !sp.work) tips.push(`<b>Převažují ${esc(suitName(su.id).toLowerCase())}</b> (${k}×, ${su.element}) – výklad se točí hlavně kolem: ${su.theme}.`); });
   if (n >= 7) {
     const none = SUITS.filter(su => !cs.some(c => c.suit === su.id));
     if (none.length && none.length < 3) tips.push(`<b>Úplně chybí ${none.map(su => esc(suitName(su.id).toLowerCase())).join(' a ')}</b> – i to je zpráva. Tohle téma teď buď nehraje roli, nebo mu nevěnuješ pozornost: ${none.map(su => su.theme).join('; ')}.`);
