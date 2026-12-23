@@ -422,6 +422,7 @@ function quizFinish() {
 //   work   – postřehy k barvám ve výkladu Práce a peníze;  elements – u čtyř živlů řekne, který živel vázne (obrácená karta)
 //   travel – výklad na cestu: upozorní na karty cest a pohybu a na karty klidu
 //   back   – ohlédnutí za měsícem: do záznamu se uloží měsíc, za kterým se ohlíží ({m} v návodu = jeho název)
+//   home   – domov a rodina: upozorní na karty domova a pohody a na dvě dvorní karty (víc lidí ve hře)
 //   selfcare – drobné postřehy ve výkladu Sebeláska (poháry u potřeby, meče u přísnosti, karty péče o sebe)
 // Klíč (one, ppf…) se ukládá do deníku – už použitý klíč nikdy neměň ani nemaž.
 const SPREADS = {
@@ -470,6 +471,27 @@ const SPREADS = {
       '<b>4. Směr (karta 6):</b> {5}. Ukazuje, kam vztah míří. Je to směr, ne rozsudek – a záleží na vás obou.',
     ],
     story: [['Já', 0], ['ten druhý', 1], ['spojuje nás', 2], ['rozděluje nás', 3], ['rada', 4], ['míří to k', 5]] },
+  home: { group: 2, name: 'Domov a rodina', emoji: '🏡', level: 'mírně pokročilé', home: true, desc: 'Jak se vám doma žije: jaká je u vás nálada, co vás drží pohromadě, co visí ve vzduchu a co vám udělá dobře. Pro každou domácnost – i když bydlíš sama.',
+    ask: 'Například: Jak se nám doma daří?',
+    hint: 'Zeptej se na domov jako celek – třeba „Jak se nám doma daří?“ nebo „Jak zlepšit náladu u nás doma?“. Rodinou tu jsou všichni, s kým sdílíš domov nebo život: partner, děti, rodiče, spolubydlící – a když bydlíš sama, je to tvůj domov a tví nejbližší. Když je doma dlouho zle nebo se tam necítíš v bezpečí, řekni si o pomoc – třeba v rodinné poradně nebo na lince důvěry. Karty na to nestačí a není to žádná ostuda.',
+    pos: [
+      ['Jaká je u nás nálada', 'Jak se u vás doma teď žije – co je cítit, když přijdeš domů', 'Nálada'],
+      ['Co nás drží pohromadě', 'Na čem váš domov stojí, o co se můžete opřít', 'Drží nás'],
+      ['Co visí ve vzduchu', 'Co se doma neříká nahlas – napětí, starost nebo nevyslovené přání', 'Ve vzduchu'],
+      ['Co potřebuje rodina ode mě', 'Čím můžeš domovu přispět právě ty', 'Ode mě'],
+      ['Co potřebuju já od rodiny', 'Co ti doma chybí a o co si můžeš říct', 'Pro mě'],
+      ['Co nám udělá dobře', 'Rada: jeden společný krok, který doma pomůže', 'Rada'],
+    ],
+    layout: { cols: 3, at: [[2, 1], [1, 2], [3, 2], [1, 3], [3, 3], [2, 3]] },
+    guide: [
+      'Karty stojí jako <b>domek</b>: nahoře střecha, pod ní dvě patra a dole uprostřed dveře.',
+      '<b>1. Střecha (karta 1):</b> jaká je u vás doma nálada – {0}. Všechno ostatní čti pod touhle střechou.',
+      '<b>2. Horní patro (karty 2 a 3):</b> vlevo je, co vás drží pohromadě – {1}. Vpravo je, co visí ve vzduchu – {2}. Čti je spolu: o to první se můžete opřít, až se to druhé otevře.',
+      '<b>3. Dolní patro (karty 4 a 5):</b> co potřebuje rodina od tebe – {3} – a co potřebuješ ty od rodiny – {4}. Je to v rovnováze, nebo jedna strana jen dává?',
+      '<b>4. Dveře (karta 6):</b> rada, co vám doma udělá dobře – {5}. Vyber si z ní jeden malý krok na tento týden.',
+      'Pamatuj: karty ukazují, <b>jak domov vidíš ty</b> – ne co si myslí ostatní. A změnit můžeš jen svůj díl; i ten ale doma hodně udělá.',
+    ],
+    story: [['Doma je', 0], ['drží nás', 1], ['ve vzduchu visí', 2], ['rodina potřebuje', 3], ['já potřebuju', 4], ['pomůže', 5]] },
   shoe: { group: 4, name: 'Podkova', emoji: '🧲', level: 'mírně pokročilé', desc: 'Sedm karet v oblouku: příběh od minulosti k výsledku, s překážkou i radou.',
     pos: [
       ['Minulost', 'Co k dnešní situaci vedlo'],
@@ -897,6 +919,12 @@ function readTips() {
     const cnt = su => cs.filter(c => c.suit === su.id).length, none = SUITS.filter(su => !cnt(su));
     SUITS.forEach(su => { const k = cnt(su); if (k >= 2) tips.push(`<b>${k}× ${esc(suitName(su.id).toLowerCase())}</b> – ve výkladu o práci a penězích to říká, že jde hlavně o ${about[su.id]}.`); });
     if (none.length && none.length < 3) tips.push(`<b>Úplně chybí ${none.map(su => esc(suitName(su.id).toLowerCase())).join(' a ')}</b> – i to je zpráva: ${none.map(su => miss[su.id]).join('; ')}.`);
+  }
+  if (sp.home) {
+    // Domov a rodina: karty domova a pohody; dvě dvorní karty = víc lidí (tři a víc ohlásí obecný postřeh níž).
+    const cosy = cs.filter(c => ['c10', 'p10', 'w04', 'm03'].includes(c.id)), ppl = cs.filter(c => !c.major && c.num > 10);
+    if (cosy.length) tips.push(`<b>${cosy.length > 1 ? 'Karty' : 'Karta'} domova a pohody</b> (${cosy.map(c => esc(cardName(c))).join(', ')}) – váš domov má pevný základ, na kterém se dá stavět.`);
+    if (ppl.length === 2) tips.push(`<b>2× dvorní karta</b> (${ppl.map(c => esc(cardName(c))).join(', ')}) – ve hře je víc lidí a jejich povah. Zkus si říct, koho z domova ti která připomíná.`);
   }
   if (sp.begin) {
     const go = cs.filter(c => c.id === 'm00' || c.id === 'm01' || (!c.major && (c.num === 1 || c.num === 11))), end = cs.filter(c => c.id === 'm21' || (!c.major && c.num === 10));
