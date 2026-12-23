@@ -422,6 +422,7 @@ function quizFinish() {
 //   work   – postřehy k barvám ve výkladu Práce a peníze;  elements – u čtyř živlů řekne, který živel vázne (obrácená karta)
 //   travel – výklad na cestu: upozorní na karty cest a pohybu a na karty klidu
 //   back   – ohlédnutí za měsícem: do záznamu se uloží měsíc, za kterým se ohlíží ({m} v návodu = jeho název)
+//   selfcare – drobné postřehy ve výkladu Sebeláska (poháry u potřeby, meče u přísnosti, karty péče o sebe)
 // Klíč (one, ppf…) se ukládá do deníku – už použitý klíč nikdy neměň ani nemaž.
 const SPREADS = {
   one: { group: 0, name: 'Jedna karta', emoji: '☝️', level: 'pro začátek', desc: 'Rychlá odpověď nebo rada. Ideální pro začátek.',
@@ -696,6 +697,26 @@ const SPREADS = {
       'Malá pomůcka: ohni pomůže pohyb a tvoření, vodě rozhovor s někým blízkým, vzduchu zapsat si myšlenky na papír a zemi spánek, jídlo a procházka.',
     ],
     story: [['Žene mě', 0], ['cítím', 1], ['myslím na', 2], ['stojím na', 3]] },
+  selflove: { group: 3, name: 'Sebeláska a péče o sebe', emoji: '💗', level: 'pro začátek', selfcare: true, desc: 'Laskavé zastavení: jak se k sobě chováš, co na sobě můžeš ocenit a jak se o sebe dnes postarat.',
+    ask: 'Otázku můžeš vynechat, nebo napiš: Jak k sobě můžu být laskavější?',
+    hint: 'Tohle není zkouška ani hodnocení – je to chvilka jen pro tebe. Udělej si klid, třeba s hrnkem čaje, a čti karty pomalu. Výklad nenahrazuje odbornou pomoc: když je ti dlouhodobě těžko, je v pořádku říct si o ni – u lékaře, psychologa nebo na lince důvěry.',
+    pos: [
+      ['Jak se k sobě chovám', 'Jak se sebou právě teď zacházíš a jak k sobě v duchu mluvíš', 'Já k sobě'],
+      ['Co teď potřebuju', 'Co ti právě chybí, po čem tvoje srdce nebo tělo volá', 'Potřebuju'],
+      ['Co na sobě můžu ocenit', 'Co je na tobě dobré a zaslouží si pochvalu', 'Ocenit'],
+      ['Kde jsem na sebe moc přísná', 'Kde na sebe zbytečně tlačíš nebo si něco vyčítáš', 'Přísná'],
+      ['Laskavý krok', 'Jak se o sebe můžeš postarat – jedna malá věc, kterou jde udělat hned', 'Krok'],
+    ],
+    layout: { cols: 4, at: [[1, 1, 1, 2], [3, 1, 1, 2], [2, 2], [3, 2], [2, 3, 1, 2]] },
+    guide: [
+      'Čti pomalu a laskavě. Karty leží do tvaru <b>srdce</b>: dvě nahoře, dvě pod nimi blíž u sebe a jedna dole ve špičce.',
+      '<b>1. Horní řada – jak se teď máš:</b> jak se k sobě chováš, ukazuje {0}. Co právě potřebuješ, ukazuje {1}. Dáváš si to, co potřebuješ?',
+      '<b>2. Prostřední řada – ocenění a přísnost:</b> ocenit na sobě můžeš to, o čem mluví {2}. Moc přísná jsi na sebe tam, kam ukazuje {3}. Ocenění je protiváha přísnosti – až si zase začneš něco vyčítat, vzpomeň si na kartu 3.',
+      '<b>3. Špička srdce – laskavý krok:</b> {4}. Je to odpověď na to, co potřebuješ. Stačí maličkost: teplá vana, procházka, jít dřív spát nebo jednou říct „ne“.',
+      '<b>Těžká nebo obrácená karta není výčitka.</b> Ukazuje jen místo, které teď potřebuje víc péče.',
+      'Zapiš si do poznámek <b>jednu konkrétní laskavost</b> pro sebe a udělej ji ještě dnes.',
+    ],
+    story: [['Chovám se k sobě', 0], ['potřebuju', 1], ['oceňuju', 2], ['jsem přísná v', 3], ['postarám se', 4]] },
   daily: { name: 'Karta dne', hidden: true, pos: [['Karta dne', 'Téma dnešního dne']] },
 };
 const karet = n => n + (n === 1 ? ' karta' : n < 5 ? ' karty' : ' karet');
@@ -852,6 +873,13 @@ function readTips() {
     else if (!w) tips.push(`<b>Žádné ${esc(suitName('w').toLowerCase())}</b> – oheň tvoření teď nehoří sám od sebe. Nečekej na náladu a začni malým krokem; chuť přijde při práci.`);
     if (c3) tips.push(`<b>${esc(cardName(c3))}</b> je karta tvořivosti a hojnosti – ve výkladu pro tvořivost je to velmi dobré znamení.`);
     if (sw.suit === 's') tips.push('<b>Blok je v hlavě</b> (u „Co mě blokuje“ vyšly meče) – brzdí tě hlavně myšlenky: pochybnosti, srovnávání nebo vnitřní kritik.');
+  }
+  if (sp.selfcare) {
+    // Sebeláska: poháry u potřeby, meče u přísnosti a karty péče o sebe (Císařovna, Síla, Hvězda).
+    const care = cs.filter(c => ['m03', 'm08', 'm17'].includes(c.id));
+    if (cs[1].suit === 'c') tips.push(`<b>U „${esc(pos[1][0])}“ vyšly ${esc(suitName('c').toLowerCase())}</b> – potřebuješ teď hlavně cit a blízkost: obejmutí, hezké slovo nebo rozhovor s někým, kdo tě má rád.`);
+    if (cs[3].suit === 's') tips.push(`<b>U „${esc(pos[3][0])}“ vyšly ${esc(suitName('s').toLowerCase())}</b> – přísnost je hlavně v hlavě, mluví tvůj vnitřní kritik. Zkus si říct, co bys ve stejné situaci řekla dobré kamarádce.`);
+    if (care.length) tips.push(`<b>${care.length > 1 ? 'Karty' : 'Karta'} péče o sebe</b> (${care.map(c => esc(cardName(c))).join(', ')}) – ve výkladu pro sebelásku je to velmi dobré znamení: mluví o něze, trpělivosti se sebou a naději.`);
   }
   if (sp.elements) {
     const weak = pos.map((p, i) => R.cards[i].rev ? esc(p[0].toLowerCase()) : '').filter(Boolean);
