@@ -424,6 +424,7 @@ function quizFinish() {
 //   back   – ohlédnutí za měsícem: do záznamu se uloží měsíc, za kterým se ohlíží ({m} v návodu = jeho název)
 //   home   – domov a rodina: upozorní na karty domova a pohody a na dvě dvorní karty (víc lidí ve hře)
 //   selfcare – drobné postřehy ve výkladu Sebeláska (poháry u potřeby, meče u přísnosti, karty péče o sebe)
+//   dream  – výklad ke snu: upozorní na karty snů a tušení (nebo hodně pohárů) a na meče (starosti)
 // Klíč (one, ppf…) se ukládá do deníku – už použitý klíč nikdy neměň ani nemaž.
 const SPREADS = {
   one: { group: 0, name: 'Jedna karta', emoji: '☝️', level: 'pro začátek', desc: 'Rychlá odpověď nebo rada. Ideální pro začátek.',
@@ -739,6 +740,26 @@ const SPREADS = {
       'Zapiš si do poznámek <b>jednu konkrétní laskavost</b> pro sebe a udělej ji ještě dnes.',
     ],
     story: [['Chovám se k sobě', 0], ['potřebuju', 1], ['oceňuju', 2], ['jsem přísná v', 3], ['postarám se', 4]] },
+  dream: { group: 3, name: 'Co mi říká můj sen', emoji: '🌙', level: 'pro začátek', dream: true, desc: 'Když se ti zdálo něco, co ti nejde z hlavy: o čem sen byl, co v tobě nechal a co si z něj vzít do dne.',
+    ask: 'Zdálo se mi, že… Co mi ten sen říká?',
+    hint: 'Sen rychle bledne – zapiš si ho pár větami hned po probuzení, třeba sem do otázky nebo potom do poznámek. Výklad se hodí na jeden konkrétní sen, i na sen, který se ti vrací. Karty nejsou snář: neřeknou ti, co který obraz „znamená“. Pomůžou ti jen všimnout si, co v tobě sen rozezněl.',
+    pos: [
+      ['O čem sen byl', 'Jádro snu – o čem doopravdy byl, když odložíš jeho podivné obrazy', 'Sen'],
+      ['Jaký pocit ve mně nechal', 'S čím ses probudila a co v tobě ze snu zůstalo', 'Pocit'],
+      ['Co se ozývá z nitra', 'Co si přes den nepřipouštíš, a v noci se to přihlásilo o slovo', 'Nitro'],
+      ['Jak to souvisí s mým životem', 'Které místo tvého dnešního života se ve snu ozvalo', 'Dnes'],
+      ['Co si vzít do dne', 'Rada – co si ze snu odnést a co s tím udělat', 'Rada'],
+    ],
+    layout: { cols: 5, at: [[1, 3, 2], [2, 2, 2], [3, 1, 2], [4, 2, 2], [5, 3, 2]] },
+    guide: [
+      'Než začneš číst, <b>připomeň si sen</b>: zavři oči a vybav si, co se v něm dělo a jak ti při tom bylo. Karty leží do <b>oblouku</b> – jako měsíc, který putuje po obloze od noci k ránu.',
+      '<b>1. Sen a pocit (karty 1 a 2):</b> o čem sen doopravdy byl, ukazuje {0}. Jaký pocit v tobě nechal, ukazuje {1}. Čti je spolu, jako jednu větu.',
+      '<b>2. Nitro a dnešek (karty 3 a 4):</b> nahoře je, co se ozývá z nitra – {2}. Vedle je, kde se to dotýká tvého dnešního života – {3}. Zkus je spojit: co si přes den nepřipouštíš a kde přesně to v životě máš?',
+      '<b>3. Rada (karta 5):</b> {4}. To je to, co si ze snu vezmi do dne – stačí jedna malá věc.',
+      '<b>Sen nejlíp vyloží ten, komu se zdál.</b> Karty nejsou snář a neříkají, co který obraz „znamená“. Když ti u karty naskočí vzpomínka nebo nápad, věř jim víc než jakékoli příručce.',
+      'Zlý sen <b>není předpověď</b>. Když se ti ale těžké sny vracejí často a berou ti spánek, stojí za to promluvit si o tom s lékařem nebo psychologem.',
+    ],
+    story: [['Sen byl o', 0], ['nechal ve mně', 1], ['z nitra se ozývá', 2], ['v životě se to týká', 3], ['do dne si beru', 4]] },
   daily: { name: 'Karta dne', hidden: true, pos: [['Karta dne', 'Téma dnešního dne']] },
 };
 const karet = n => n + (n === 1 ? ' karta' : n < 5 ? ' karty' : ' karet');
@@ -902,6 +923,12 @@ function readTips() {
     if (cs[1].suit === 'c') tips.push(`<b>U „${esc(pos[1][0])}“ vyšly ${esc(suitName('c').toLowerCase())}</b> – potřebuješ teď hlavně cit a blízkost: obejmutí, hezké slovo nebo rozhovor s někým, kdo tě má rád.`);
     if (cs[3].suit === 's') tips.push(`<b>U „${esc(pos[3][0])}“ vyšly ${esc(suitName('s').toLowerCase())}</b> – přísnost je hlavně v hlavě, mluví tvůj vnitřní kritik. Zkus si říct, co bys ve stejné situaci řekla dobré kamarádce.`);
     if (care.length) tips.push(`<b>${care.length > 1 ? 'Karty' : 'Karta'} péče o sebe</b> (${care.map(c => esc(cardName(c))).join(', ')}) – ve výkladu pro sebelásku je to velmi dobré znamení: mluví o něze, trpělivosti se sebou a naději.`);
+  }
+  if (sp.dream) {
+    // Výklad ke snu: karty snů a tušení (Velekněžka, Hvězda, Měsíc) nebo hodně pohárů; hodně mečů nebo Devítka mečů = starosti.
+    const soft = cs.filter(c => ['m02', 'm17', 'm18'].includes(c.id)), cups = cs.filter(c => c.suit === 'c').length, sw = cs.filter(c => c.suit === 's').length, s9 = cs.find(c => c.id === 's09');
+    if (soft.length || cups >= 3) tips.push(`<b>${soft.length ? `${soft.length > 1 ? 'Karty' : 'Karta'} snů a tušení</b> (${soft.map(c => esc(cardName(c))).join(', ')})` : `${cups}× ${esc(suitName('c').toLowerCase())}</b>`} – tenhle sen mluví hlavně řečí citů a tušení. Ber ho vážně.`);
+    if (s9 || sw >= 3) tips.push(`<b>${s9 ? esc(cardName(s9)) : `${sw}× ${esc(suitName('s').toLowerCase())}`}</b> – sen nejspíš zpracovává starosti a přetíženou hlavu. Před spaním si dopřej klid a starosti si zkus napsat na papír.`);
   }
   if (sp.elements) {
     const weak = pos.map((p, i) => R.cards[i].rev ? esc(p[0].toLowerCase()) : '').filter(Boolean);
