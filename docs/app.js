@@ -651,7 +651,6 @@ const SPREADS = {
       '<b>Spoj varování s cílem:</b> {2} říká, na co si dát pozor, aby mohlo vyrůst to, co slibuje {4}.',
     ],
     story: [['Vycházím z', 0], ['nesu si', 1], ['pozor na', 2], ['první krok', 3], ['vyroste', 4]] },
-  work: { group: 2, name: 'Práce a peníze', emoji: '💼', level: 'mírně pokročilé', work: true, desc: 'Kde teď v práci a s penězi stojíš, o co se můžeš opřít, co tě brzdí a jaká příležitost se nabízí.',
   trip: { group: 1, name: 'Výklad na cestu', emoji: '🧳', level: 'mírně pokročilé', travel: true, desc: 'Před dovolenou, výletem, služební cestou i stěhováním do ciziny: co ti cesta nabídne a co si z ní přivezeš.',
     ask: 'Například: Co mě čeká na dovolené u moře?',
     hint: 'Pojmenuj v otázce, kam a kdy jedeš – třeba „Co mě čeká v červenci u moře?“ nebo „Jak dopadne služební cesta do Brna?“. Hodí se na dovolenou, výlet, služební cestu i stěhování do ciziny. Výklad si udělej pár dní před odjezdem a po návratu si do deníku dopiš, jak to dopadlo.',
@@ -665,6 +664,7 @@ const SPREADS = {
       '⚠️ <b>Karta u „Na co si dát pozor“ není předpověď neštěstí</b> – jen připomínka být pozorná. Pojištění, doklady a zdravý rozum karty nenahradí.',
     ],
     story: [['Vyrážím s', 0], ['cesta nabídne', 1], ['pozor na', 2], ['beru si', 3], ['přivezu si', 4]] },
+  work: { group: 2, name: 'Práce a peníze', emoji: '💼', level: 'mírně pokročilé', work: true, desc: 'Kde teď v práci a s penězi stojíš, o co se můžeš opřít, co tě brzdí a jaká příležitost se nabízí.',
     ask: 'Například: Jak si říct o přidáno? Mám hledat novou práci?',
     hint: 'Pojmenuj v otázce jednu konkrétní věc – třeba „Jak si říct o přidáno?“ nebo „Mám hledat novou práci?“. ⚠️ Výklad nenahrazuje finančního ani právního poradce. O důležitých penězích (půjčka, investice, smlouva, výpověď) se nerozhoduje podle karet – karty ti jen pomohou ujasnit si, co sama chceš.',
     pos: [['Kde teď stojím', 'Jak to s tvou prací a penězi vypadá právě teď', 'Kde stojím'], ['Co umím a co mám', 'Tvoje síla – schopnosti, zkušenosti a zázemí, o které se můžeš opřít', 'Moje síla'], ['Co mě brzdí', 'Co ti stojí v cestě – zvenku, nebo v tobě samotné', 'Brzdí'], ['Příležitost', 'Co se ti teď nabízí a čeho si možná ještě nevšímáš'], ['Rada', 'Co konkrétně můžeš udělat']],
@@ -903,6 +903,12 @@ function readTips() {
     if (go.length) tips.push(`<b>Karty začátku</b> (${go.map(c => esc(cardName(c))).join(', ')}) – esa, páže, Blázen a Mág potvrzují, že je na nový začátek správný čas.`);
     if (end.length) tips.push(`<b>Karty dokončení</b> (${end.map(c => esc(cardName(c))).join(', ')}) – desítky a Svět říkají, že je nejdřív potřeba něco dotáhnout nebo uzavřít.`);
   }
+  if (sp.travel) {
+    // Výklad na cestu: karty cest a pohybu proti kartám klidu.
+    const go = cs.filter(c => ['m00', 'm07', 'm21', 'w08', 's06'].includes(c.id) || (!c.major && c.num === 12)), rest = cs.filter(c => ['s04', 'c04', 'm09'].includes(c.id));
+    if (go.length) tips.push(`<b>Karty cest a pohybu</b> (${go.map(c => esc(cardName(c))).join(', ')}) – tahle cesta má vítr v zádech.`);
+    if (rest.length) tips.push(`<b>Karty klidu</b> (${rest.map(c => esc(cardName(c))).join(', ')}) – bude to spíš o odpočinku a tichu než o honbě za zážitky. Nech si v plánu volné chvíle.`);
+  }
   if (sp.days) {
     const dd = cs.map((c, i) => c.major ? esc(pos[i][0].toLowerCase()) : '').filter(Boolean);
     if (dd.length && dd.length < n) tips.push(`<b>Důležité dny týdne:</b> ${dd.join(', ')} – na ty dny vyšla velká arkána, bude se dít něco podstatnějšího než obvykle.`);
@@ -930,12 +936,6 @@ function readTips() {
   if (sp.story) {
     const w = i => '„' + esc((R.cards[i].rev ? 'zablokované: ' : '') + cs[i].kw.split(', ')[0]) + '“';
     tips.push(`Zkus z karet složit jeden příběh. Kostra může být: <i>${sp.story.map(([lead, i]) => `${lead}: ${w(i)}`).join(' → ')}.</i> A teď to řekni vlastními slovy${n > 3 ? '' : ' jako jednu větu'}.`);
-  }
-  if (sp.travel) {
-    // Výklad na cestu: karty cest a pohybu proti kartám klidu.
-    const go = cs.filter(c => ['m00', 'm07', 'm21', 'w08', 's06'].includes(c.id) || (!c.major && c.num === 12)), rest = cs.filter(c => ['s04', 'c04', 'm09'].includes(c.id));
-    if (go.length) tips.push(`<b>Karty cest a pohybu</b> (${go.map(c => esc(cardName(c))).join(', ')}) – tahle cesta má vítr v zádech.`);
-    if (rest.length) tips.push(`<b>Karty klidu</b> (${rest.map(c => esc(cardName(c))).join(', ')}) – bude to spíš o odpočinku a tichu než o honbě za zážitky. Nech si v plánu volné chvíle.`);
   }
   return tips;
 }
