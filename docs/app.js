@@ -406,22 +406,24 @@ function quizFinish() {
 
 // ---------- Výklad ----------
 // Nové rozložení přidáš jen sem – zbytek aplikace (výběr, výklad, deník, záloha) si ho přečte sám.
-//   name   – název,  emoji, level (náročnost) a desc – text ve výběru rozložení
-//   pos    – pozice v pořadí vykládání: [název, popis, krátký název do obrázku (nepovinný)]
+//   name   – název,  emoji, level (náročnost) a desc – text ve výběru rozložení;  group – číslo skupiny ve výběru (SPREAD_GROUPS)
+//   pos    – pozice v pořadí vykládání: [název, popis, krátký název do obrázku (nepovinný), barva značky (nepovinná)]
 //   ask, hint – nápověda k otázce pro toto rozložení (nepovinné)
 //   layout – rozmístění karet (nepovinné; bez něj leží karty v jedné řadě vedle sebe):
 //            cols = počet sloupců, at = pro každou pozici [sloupec, řádek, přes kolik řádků (nepovinné)]
 //            (čtvrté číslo = přes kolik sloupců je karta vystředěná), nebo { over: číslo pozice od nuly } = karta položená
-//            napříč přes jinou kartu; nonum = pozice se nečíslují
+//            napříč přes jinou kartu; nonum = pozice se nečíslují; max = největší šířka obrázku v bodech
 //   guide  – návod, v jakém pořadí karty číst; {0}, {1}… se nahradí názvem karty na té pozici (počítá se od nuly),
 //            {p0}, {p1}… názvem pozice
 //   story  – kostra příběhu: [úvodní slovo, číslo pozice od nuly]
-//   hidden – nenabízí se ve výběru (karta dne);  lean – první karta ukáže příklon ano/ne;  months – viz výklad na rok
+//   hidden – nenabízí se ve výběru (karta dne);  lean – první karta ukáže příklon ano/ne;  months, days – viz výklad na rok a na týden
+//   opts   – pojmenovatelné možnosti ({A}, {B} v názvech pozic a v návodu), groups – skupiny pozic k porovnání;
+//   fit    – barva, která k pozici „patří“;  moon – ukáže nejbližší novoluní/úplněk;  bday, begin – drobné doplňky v nápovědě
 // Klíč (one, ppf…) se ukládá do deníku – už použitý klíč nikdy neměň ani nemaž.
 const SPREADS = {
-  one: { name: 'Jedna karta', emoji: '☝️', level: 'pro začátek', desc: 'Rychlá odpověď nebo rada. Ideální pro začátek.',
+  one: { group: 0, name: 'Jedna karta', emoji: '☝️', level: 'pro začátek', desc: 'Rychlá odpověď nebo rada. Ideální pro začátek.',
     pos: [['Odpověď', 'Co ti karta k otázce říká']] },
-  yn: { name: 'Ano–ne s radou', emoji: '⚖️', level: 'pro začátek', desc: 'Kam se odpověď kloní a co pro dobrý výsledek udělat.', lean: true,
+  yn: { group: 0, name: 'Ano–ne s radou', emoji: '⚖️', level: 'pro začátek', desc: 'Kam se odpověď kloní a co pro dobrý výsledek udělat.', lean: true,
     ask: 'Například: Mám přijmout tu nabídku?',
     hint: 'K tomuto rozložení se hodí otázka, na kterou jde odpovědět ano, nebo ne – třeba „Mám přijmout tu nabídku?“. Na zdraví, právo a peníze se ptej odborníků, ne karet.',
     pos: [['Odpověď', 'Kam se odpověď kloní'], ['Rada', 'Co pro dobrý výsledek udělat']],
@@ -431,13 +433,13 @@ const SPREADS = {
       'Pozor: <b>tarot neodpovídá ano/ne s jistotou</b>. Je to jen příklon, kam věci teď míří – rozhodnutí je vždy na tobě.',
     ],
     story: [['Odpověď', 0], ['rada', 1]] },
-  ppf: { name: 'Minulost – přítomnost – budoucnost', emoji: '⏳', level: 'pro začátek', desc: 'Jak se situace vyvíjí v čase.',
+  ppf: { group: 0, name: 'Minulost – přítomnost – budoucnost', emoji: '⏳', level: 'pro začátek', desc: 'Jak se situace vyvíjí v čase.',
     pos: [['Minulost', 'Co k situaci vedlo'], ['Přítomnost', 'Kde stojíš teď'], ['Budoucnost', 'Kam věci míří']],
     story: [['Nejdřív', 0], ['teď', 1], ['potom', 2]] },
-  sor: { name: 'Situace – překážka – rada', emoji: '🧭', level: 'pro začátek', desc: 'Když potřebuješ poradit, co dělat.',
+  sor: { group: 0, name: 'Situace – překážka – rada', emoji: '🧭', level: 'pro začátek', desc: 'Když potřebuješ poradit, co dělat.',
     pos: [['Situace', 'O co doopravdy jde'], ['Překážka', 'Co ti stojí v cestě'], ['Rada', 'Co s tím můžeš udělat']],
     story: [['Jde o', 0], ['v cestě stojí', 1], ['pomůže', 2]] },
-  five: { name: 'Pět karet (kříž)', emoji: '➕', level: 'mírně pokročilé', desc: 'Co ti pomáhá, co tě brzdí, rada a kam to míří. Když tři karty nestačí.',
+  five: { group: 2, name: 'Pět karet (kříž)', emoji: '➕', level: 'mírně pokročilé', desc: 'Co ti pomáhá, co tě brzdí, rada a kam to míří. Když tři karty nestačí.',
     pos: [['Situace', 'O co doopravdy jde – střed celého výkladu'], ['Co pomáhá', 'O co se můžeš opřít, co hraje pro tebe', 'Pomáhá'], ['Co brzdí', 'Co tě zdržuje nebo ti stojí v cestě', 'Brzdí'], ['Rada', 'Co s tím můžeš udělat ty sama'], ['Kam to směřuje', 'Kam věci míří, když se radou budeš řídit', 'Směr']],
     layout: { cols: 3, at: [[2, 2], [1, 2], [3, 2], [2, 3], [2, 1]] },
     guide: [
@@ -447,7 +449,7 @@ const SPREADS = {
       'Nahoře je <b>směr</b>: {4}. Ukazuje, kam věci míří. Je to směr, ne rozsudek – kdyby se ti nelíbil, vrať se k radě.',
     ],
     story: [['Jde o', 0], ['pomáhá', 1], ['brzdí', 2], ['rada', 3], ['míří to k', 4]] },
-  rel: { name: 'Vztahový výklad', emoji: '💞', level: 'mírně pokročilé', desc: 'Ty a ten druhý: co vás spojuje, co rozděluje a kam vztah míří. Pro partnera, rodinu i přátele.',
+  rel: { group: 2, name: 'Vztahový výklad', emoji: '💞', level: 'mírně pokročilé', desc: 'Ty a ten druhý: co vás spojuje, co rozděluje a kam vztah míří. Pro partnera, rodinu i přátele.',
     pos: [
       ['Já ve vztahu', 'Jak se ve vztahu cítíš a co do něj přinášíš', 'Já'],
       ['Ten druhý', 'Jak se ve vztahu jeví ten druhý – partner, někdo z rodiny, kamarádka', 'Ten druhý'],
@@ -464,7 +466,7 @@ const SPREADS = {
       '<b>4. Směr (karta 6):</b> {5}. Ukazuje, kam vztah míří. Je to směr, ne rozsudek – a záleží na vás obou.',
     ],
     story: [['Já', 0], ['ten druhý', 1], ['spojuje nás', 2], ['rozděluje nás', 3], ['rada', 4], ['míří to k', 5]] },
-  shoe: { name: 'Podkova', emoji: '🧲', level: 'mírně pokročilé', desc: 'Sedm karet v oblouku: příběh od minulosti k výsledku, s překážkou i radou.',
+  shoe: { group: 4, name: 'Podkova', emoji: '🧲', level: 'mírně pokročilé', desc: 'Sedm karet v oblouku: příběh od minulosti k výsledku, s překážkou i radou.',
     pos: [
       ['Minulost', 'Co k dnešní situaci vedlo'],
       ['Přítomnost', 'Kde právě teď stojíš', 'Dnes'],
@@ -482,7 +484,7 @@ const SPREADS = {
       '<b>4. Přítomnost a výsledek (karty 2 a 7):</b> navazuje {6} na {1} plynule, nebo je mezi nimi velký skok? Skok znamená, že se něco musí změnit – a co, to říká rada.',
     ],
     story: [['Bylo', 0], ['teď je', 1], ['v cestě stojí', 3], ['pomůže', 5], ['míří to k', 6]] },
-  celtic: { name: 'Keltský kříž', emoji: '🍀', level: 'pokročilejší', desc: 'Velký výklad, který se na jednu věc podívá ze všech stran. Nech si na něj klid a čas.',
+  celtic: { group: 4, name: 'Keltský kříž', emoji: '🍀', level: 'pokročilejší', desc: 'Velký výklad, který se na jednu věc podívá ze všech stran. Nech si na něj klid a čas.',
     pos: [
       ['Jádro situace', 'O co teď doopravdy jde', 'Jádro'],
       ['Co ji kříží', 'Co se ti staví do cesty – nebo co tě nutí se pohnout', 'Kříží'],
@@ -505,7 +507,16 @@ const SPREADS = {
       '<b>5. Nakonec porovnej:</b> tvůj cíl ({4}) a výsledek ({9}) – míří to tam, kam chceš? Pokud ne, vrať se ke kartě 7 ({6}). To je místo, které máš ve svých rukou.',
     ],
     story: [['Jde o', 0], ['kříží to', 1], ['já v tom', 6], ['míří to k', 9]] },
-  year: { name: 'Výklad na rok', emoji: '📅', level: 'pokročilejší', desc: 'Karta roku a jedna karta na každý z příštích dvanácti měsíců. Začíná měsícem, kdy vykládáš.',
+  week: { group: 1, name: 'Výklad na týden', emoji: '🗓️', level: 'mírně pokročilé', desc: 'Jedna karta na každý z příštích sedmi dnů. Začíná dneškem.',
+    days: true, // pozice se jmenují podle dnů (začíná se dnem, kdy výklad vznikl)
+    pos: Array.from({ length: 7 }, () => ['', 'Nálada a hlavní téma tohoto dne']),
+    layout: { cols: 4, nonum: true, at: Array.from({ length: 7 }, (x, i) => [i % 4 + 1, 1 + Math.floor(i / 4)]) },
+    guide: [
+      '<b>1. Nejdřív celkový dojem:</b> podívej se na všech sedm karet najednou. Jaká barva převažuje a kolik je velkých arkán? Najdeš to o pár řádků níž.',
+      '<b>2. Pak den po dni:</b> začni dneškem ({p0}: {0}) a pokračuj postupně až k poslednímu dni ({p6}: {6}). U každého dne stačí jedna věta: „Ten den bude hlavně o…“',
+      '<b>3. Každý večer se vrať:</b> ulož si výklad do deníku a večer k němu dopiš, jak den opravdu dopadl a kde se karta ukázala. Je to nejlepší trénink ze všech.',
+    ] },
+  year: { group: 1, name: 'Výklad na rok', emoji: '📅', level: 'pokročilejší', desc: 'Karta roku a jedna karta na každý z příštích dvanácti měsíců. Začíná měsícem, kdy vykládáš.',
     months: 1, // od pozice 1 se pozice jmenují podle měsíců (začíná se měsícem, kdy výklad vznikl)
     pos: [['Karta roku', 'Hlavní téma celého roku', 'Karta roku']].concat(Array.from({ length: 12 }, () => ['', 'Nálada a hlavní téma tohoto měsíce'])),
     layout: { cols: 4, nonum: true, at: [[2, 1, 1, 2]].concat(Array.from({ length: 12 }, (x, i) => [i % 4 + 1, 2 + Math.floor(i / 4)])) },
@@ -517,14 +528,135 @@ const SPREADS = {
       '<b>5. Čtvrté čtvrtletí ({p10} až {p12}):</b> {10}, {11}, {12}.',
       '<b>Nesnaž se pochopit celý rok najednou.</b> Ulož si výklad do deníku, každý měsíc se k němu vrať a dopiš poznámku, jak ten měsíc opravdu dopadl.',
     ] },
+  choice: { group: 2, name: 'Rozhodování mezi dvěma možnostmi', emoji: '🔀', level: 'mírně pokročilé', desc: 'Dvě cesty vedle sebe: co která nabízí, co stojí a kam vede.',
+    opts: ['Možnost A', 'Možnost B'], optAsk: ['například: zůstat v práci', 'například: odejít'],
+    ask: 'Například: Mám zůstat, nebo odejít?',
+    pos: [
+      ['Já a moje situace', 'Kde teď stojíš a co je pro tebe při rozhodování důležité', 'Já'],
+      ['{A}: co nabízí', 'Co ti tahle cesta může dát', 'A · nabízí'], ['{A}: co bude stát', 'Úskalí a cena této cesty', 'A · úskalí'], ['{A}: kam vede', 'Kam tahle cesta nejspíš dojde', 'A · kam vede'],
+      ['{B}: co nabízí', 'Co ti tahle cesta může dát', 'B · nabízí'], ['{B}: co bude stát', 'Úskalí a cena této cesty', 'B · úskalí'], ['{B}: kam vede', 'Kam tahle cesta nejspíš dojde', 'B · kam vede'],
+    ],
+    layout: { cols: 2, max: 184, at: [[1, 1, 1, 2], [1, 2], [1, 3], [1, 4], [2, 2], [2, 3], [2, 4]] },
+    groups: [[1, 2, 3], [4, 5, 6]],
+    guide: [
+      '<b>1. Začni nahoře:</b> {0} – to jsi ty a tvoje situace. Řekne ti, co je pro tebe při rozhodování opravdu důležité.',
+      '<b>2. Co která cesta nabízí:</b> {A} – {1}, {B} – {4}. Porovnej je vedle sebe.',
+      '<b>3. Co tě bude stát:</b> {A} – {2}, {B} – {5}. Kterou cenu jsi ochotná zaplatit?',
+      '<b>4. Kam vede:</b> {A} – {3}, {B} – {6}.',
+      '<b>Karty neurčují, kterou cestu zvolit.</b> Ukazují jen, co která obnáší. Rozhodnutí je na tobě – a někdy výklad hlavně ukáže, kterou cestu si v duchu přeješ.',
+    ] },
+  tmd: { group: 3, name: 'Tělo – mysl – duše', emoji: '🧘', level: 'pro začátek', desc: 'Jak se právě mám: po stránce těla, hlavy i srdce. Nepotřebuje žádnou otázku.',
+    ask: 'Otázku můžeš vynechat, nebo napiš: Jak se právě mám?',
+    hint: 'Tohle rozložení nepotřebuje konkrétní otázku – je to takové zastavení: „Jak se právě mám?“ Karta u těla není zdravotní diagnóza; se zdravotními potížemi jdi k lékaři.',
+    fit: ['p', 's', 'c'],
+    pos: [['Tělo', 'Jak se máš po fyzické stránce: energie, co potřebuje tvoje tělo a každodenní život'], ['Mysl', 'Co se ti honí hlavou: myšlenky, starosti, postoj'], ['Duše', 'Co cítíš hluboko uvnitř, co tě naplňuje a kam tě to táhne']],
+    guide: [
+      'Porovnej tři oblasti: tělo – {0}, mysl – {1}, duše – {2}. Která je v pohodě a která <b>volá o pozornost</b>? Začni u té, která volá nejhlasitěji.',
+      '⚠️ <b>Karta u těla není zdravotní diagnóza.</b> Říká jen, co by ti teď mohlo udělat dobře. Se zdravotními potížemi jdi k lékaři.',
+    ],
+    story: [['Tělo', 0], ['mysl', 1], ['duše', 2]] },
+  newmoon: { group: 1, name: 'Novoluní', emoji: '🌑', level: 'pro začátek', moon: 'new', desc: 'Měsíc není vidět, začíná nový cyklus. Čas na nové začátky a záměry.',
+    ask: 'Například: Co chci v tomto měsíčním cyklu začít?',
+    pos: [['Co nechávám za sebou', 'Co skončilo a už to s sebou nepotřebuješ nést', 'Nechávám'], ['Můj záměr', 'Co chceš zasít – co má v příštích týdnech vyrůst', 'Záměr'], ['Co mi pomůže růst', 'O co se můžeš opřít, co tvému záměru prospěje', 'Pomůže'], ['První krok', 'Co můžeš udělat hned teď', 'První krok']],
+    layout: { cols: 4, at: [[1, 1], [2, 1], [3, 1], [4, 1]] },
+    guide: [
+      '<b>1. Nejdřív udělej místo:</b> {0} ukazuje, co nechat za sebou. Bez toho se nové těžko uchytí.',
+      '<b>2. Semínko:</b> tvůj záměr – {1} – a to, co mu pomůže růst – {2}.',
+      '<b>3. Spoj první a poslední kartu:</b> když pustíš to, o čem mluví {0}, uvolní se ti ruce pro první krok – {3}.',
+      'Zapiš si svůj záměr jednou větou do poznámek. O úplňku (asi za dva týdny) se k výkladu v deníku vrať a podívej se, co z něj vyrostlo.',
+    ],
+    story: [['Nechávám', 0], ['zasévám', 1], ['pomůže', 2], ['první krok', 3]] },
+  fullmoon: { group: 1, name: 'Úplněk', emoji: '🌕', level: 'pro začátek', moon: 'full', desc: 'Měsíc je celý, cyklus vrcholí. Čas sklízet, poděkovat a pouštět.',
+    ask: 'Například: Co mi tento úplněk ukazuje?',
+    pos: [['Co dozrálo', 'Co se ti teď ukazuje v plném světle', 'Dozrálo'], ['Za co můžu být vděčná', 'Co se povedlo, co ti život dal', 'Vděčnost'], ['Co mám pustit', 'Co už dosloužilo a jen tě tíží', 'Pustit'], ['Co si nesu dál', 'Co si z tohoto období bereš s sebou', 'Nesu dál']],
+    layout: { cols: 4, at: [[1, 1], [2, 1], [3, 1], [4, 1]] },
+    guide: [
+      '<b>1. Sklizeň:</b> {0} ukazuje, co dozrálo, a {1}, za co můžeš být vděčná. U vděčnosti se chvíli zastav.',
+      '<b>2. Spoj třetí a čtvrtou kartu:</b> pustit máš to, o čem mluví {2} – a tím uděláš místo pro to, co si neseš dál: {3}.',
+      'Dělala sis výklad o novoluní? Najdi ho v deníku a porovnej svůj tehdejší záměr s tím, co dozrálo. A zapiš si do poznámek, co pouštíš.',
+    ],
+    story: [['Dozrálo', 0], ['děkuji za', 1], ['pouštím', 2], ['nesu si', 3]] },
+  bday: { group: 1, name: 'Výklad k narozeninám', emoji: '🎂', level: 'mírně pokročilé', bday: true, desc: 'Šest karet pro nový rok života. Sobě, nebo někomu jako dárek.',
+    ask: 'Například: Co mi přinese můj nový rok?',
+    hint: 'Hodí se kolem narozenin – tvých, nebo někoho blízkého. Když vykládáš jako dárek, napiš jméno nahoře do kolonky „Pro koho vykládám?“.',
+    pos: [['Co si odnáším', 'Co ti uplynulý rok dal a co si z něj bereš', 'Odnáším'], ['Co nechávám za sebou', 'Co s uplynulým rokem končí', 'Nechávám'], ['Dar nového roku', 'Co dobrého ti nový rok přináší', 'Dar'], ['Výzva', 'Co tě v novém roce čeká za zkoušku', 'Výzva'], ['Moje síla', 'Co ti pomůže, o co se můžeš opřít', 'Síla'], ['Téma nového roku', 'O čem tvůj nový rok života bude', 'Téma roku']],
+    layout: { cols: 3, at: [[1, 3], [3, 3], [1, 2], [3, 2], [2, 2], [2, 1]] },
+    guide: [
+      'Čti <b>odspodu nahoru</b> – od starého roku k novému.',
+      '<b>1. Starý rok (dole):</b> odnášíš si – {0}, necháváš za sebou – {1}.',
+      '<b>2. Nový rok (uprostřed):</b> dar – {2} – a výzva – {3}. Patří k sobě: dar ti často pomůže právě s tou výzvou.',
+      '<b>3. Tvoje síla a téma:</b> uprostřed je, o co se opřeš – {4}. Vede přímo nahoru k tématu celého roku: {5}.',
+      'Ulož si výklad do deníku a za rok, o příštích narozeninách, se k němu vrať. Bude to hezké čtení.',
+    ],
+    story: [['Odnáším si', 0], ['nechávám', 1], ['dostávám', 2], ['čeká mě', 3], ['pomůže mi', 4], ['rok bude o', 5]] },
+  chakra: { group: 3, name: 'Sedm čaker', emoji: '🌈', level: 'pokročilejší', desc: 'Sedm karet pro sedm středů energie v těle, od kořene po temeno hlavy.',
+    ask: 'Otázku můžeš vynechat, nebo napiš: Kde mi teď energie proudí a kde vázne?',
+    hint: 'Čakry jsou podle indické tradice středy energie v těle, každá má svoje téma a barvu. Výklad není zdravotní diagnóza; se zdravotními potížemi jdi k lékaři.',
+    pos: [
+      ['Kořenová čakra', 'Dole u kostrče. Bezpečí, jistota, domov a peníze', 'Kořenová', '#ff6b6b'],
+      ['Sakrální čakra', 'V podbřišku. Radost, tvořivost, city a potěšení', 'Sakrální', '#ff9a3c'],
+      ['Solar plexus', 'Nad pupkem. Vůle, sebevědomí a vlastní síla', 'Solar plexus', '#ffd84a'],
+      ['Srdeční čakra', 'Uprostřed hrudi. Láska, vztahy, soucit a odpuštění', 'Srdeční', '#5fe08a'],
+      ['Krční čakra', 'V krku. Vyjádření, pravda a komunikace', 'Krční', '#5ab4ff'],
+      ['Třetí oko', 'Mezi obočím. Intuice, vhled a představivost', 'Třetí oko', '#9d9aff'],
+      ['Korunní čakra', 'Na temeni hlavy. Smysl, víra a spojení s něčím větším', 'Korunní', '#d39bff'],
+    ],
+    layout: { cols: 3, at: [[1, 3], [2, 3], [3, 3], [2, 2], [1, 1], [2, 1], [3, 1]] },
+    guide: [
+      'Čti <b>odspodu nahoru</b>, podle čísel: dolní řada (1–3), srdce uprostřed (4), horní řada (5–7).',
+      '<b>1. Já a svět (dolní řada):</b> jistota – {0}, radost – {1}, vlastní síla – {2}.',
+      '<b>2. Srdce (uprostřed):</b> {3}. Spojuje spodní a horní trojici – jak je na tom, o tom je často celý výklad.',
+      '<b>3. Já a můj vnitřní život (horní řada):</b> vyjádření – {4}, intuice – {5}, smysl – {6}.',
+      'Hledej, kde energie <b>proudí volně</b> (lehké, radostné karty) a kde <b>vázne</b> (těžké nebo obrácené karty). Velká arkána ukazuje čakru, která si teď říká o pozornost.',
+      '⚠️ <b>Není to zdravotní diagnóza.</b> Výklad mluví o tom, jak se cítíš, ne o nemocech. Se zdravotními potížemi jdi k lékaři.',
+    ] },
+  start: { group: 2, name: 'Nový začátek', emoji: '🌱', level: 'mírně pokročilé', begin: true, desc: 'Když něco začíná: nová práce, stěhování, vztah, projekt nebo životní etapa.',
+    ask: 'Například: Co mě čeká v nové práci?',
+    hint: 'Pojmenuj v otázce, co přesně začíná – třeba „Co mě čeká v nové práci?“ nebo „Jak se mi povede v novém bytě?“.',
+    pos: [['Odkud vycházím', 'Co máš za sebou, z čeho nový začátek vyrůstá', 'Odkud jdu'], ['Co si beru s sebou', 'Tvoje síla – co už umíš a máš', 'Moje síla'], ['Na co si dát pozor', 'Kde můžeš zakopnout', 'Pozor'], ['První krok', 'Čím konkrétně začít', 'První krok'], ['Co může vyrůst', 'Kam tě nový začátek může dovést', 'Vyroste']],
+    layout: { cols: 5, at: [[1, 5, 2], [2, 4, 2], [3, 3, 2], [4, 2, 2], [5, 1, 2]] },
+    guide: [
+      'Karty stoupají jako <b>schody</b> – čti zleva zdola doprava nahoru, od toho, co máš za sebou ({0}), k tomu, co může vyrůst ({4}).',
+      '<b>Spoj sílu s prvním krokem:</b> tvoje síla je {1} – přesně s ní udělej první krok ({3}).',
+      '<b>Spoj varování s cílem:</b> {2} říká, na co si dát pozor, aby mohlo vyrůst to, co slibuje {4}.',
+    ],
+    story: [['Vycházím z', 0], ['nesu si', 1], ['pozor na', 2], ['první krok', 3], ['vyroste', 4]] },
   daily: { name: 'Karta dne', hidden: true, pos: [['Karta dne', 'Téma dnešního dne']] },
 };
 const karet = n => n + (n === 1 ? ' karta' : n < 5 ? ' karty' : ' karet');
+const SPREAD_GROUPS = ['Rychlé a jednoduché', 'Na čas', 'Vztahy a rozhodování', 'Já a moje nitro', 'Velké výklady'];
+const optName = (sp, x, i) => (x && x.opts && x.opts[i]) || sp.opts[i];
+// Nejbližší novoluní / úplněk (výpočet podle J. Meeuse, přesnost v řádu hodin; funguje bez internetu).
+function moonNext(full, from = new Date()) {
+  const rad = Math.PI / 180, jd0 = from.getTime() / 86400000 + 2440587.5;
+  let k = Math.floor((jd0 - 2451550.09766) / 29.530588861) - 1 + (full ? .5 : 0);
+  for (let n = 0; n < 5; n++, k++) {
+    const M = (2.5534 + 29.1053567 * k) * rad, Mp = (201.5643 + 385.81693528 * k) * rad, F = (160.7108 + 390.67050284 * k) * rad;
+    const jd = 2451550.09766 + 29.530588861 * k + (full
+      ? -0.40614 * Math.sin(Mp) + 0.17302 * Math.sin(M) + 0.01614 * Math.sin(2 * Mp) + 0.01043 * Math.sin(2 * F)
+      : -0.4072 * Math.sin(Mp) + 0.17241 * Math.sin(M) + 0.01608 * Math.sin(2 * Mp) + 0.01039 * Math.sin(2 * F));
+    const d = new Date((jd - 2440587.5) * 86400000);
+    if (dstr(d) >= dstr(from)) return d;
+  }
+  return null;
+}
+function moonLine(sp) {
+  const d = moonNext(sp.moon === 'full'); if (!d) return '';
+  const when = dstr(d) === dstr() ? 'dnes' : 'přibližně ' + d.getDate() + '. ' + (d.getMonth() + 1) + '.';
+  return `🌙 Nejbližší ${sp.moon === 'full' ? 'úplněk' : 'novoluní'}: <b>${when}</b> Výklad si ale můžeš udělat kdykoli – nejlépe pár dní kolem.`;
+}
 const MONTHS = ['leden', 'únor', 'březen', 'duben', 'květen', 'červen', 'červenec', 'srpen', 'září', 'říjen', 'listopad', 'prosinec'];
+const DAYS = ['neděle', 'pondělí', 'úterý', 'středa', 'čtvrtek', 'pátek', 'sobota'], DAYS_SHORT = ['ne', 'po', 'út', 'st', 'čt', 'pá', 'so'];
+const startOf = (key, d = new Date()) => SPREADS[key].days ? dstr(d) : ym(d);
 const ym = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
 // Pozice rozložení i s názvy měsíců (u výkladu na rok podle měsíce, kdy vznikl).
-function spreadPos(key, start) {
-  const sp = SPREADS[key];
+function spreadPos(key, x) {
+  const sp = SPREADS[key], start = x && x.start;
+  if (sp.opts) return sp.pos.map(p => [p[0].replace('{A}', optName(sp, x, 0)).replace('{B}', optName(sp, x, 1)), p[1], p[2]]);
+  if (sp.days) {
+    const [y, m, d] = (start || dstr()).split('-').map(Number);
+    return sp.pos.map((p, i) => { const x = new Date(y, m - 1, d + i), dm = ' ' + x.getDate() + '. ' + (x.getMonth() + 1) + '.', n = DAYS[x.getDay()]; return [n[0].toUpperCase() + n.slice(1) + dm, p[1], DAYS_SHORT[x.getDay()] + dm]; });
+  }
   if (!sp.months) return sp.pos;
   const [y, m] = (start || ym()).split('-').map(Number);
   return sp.pos.map((p, i) => {
@@ -533,7 +665,7 @@ function spreadPos(key, start) {
     return [name[0].toUpperCase() + name.slice(1), p[1], name];
   });
 }
-const numOf = (sp, i) => sp.layout && !sp.layout.nonum ? (i + 1) + ' · ' : '';
+const numOf = (sp, i) => (sp.pos[i][3] ? `<i class="cdot" style="background:${sp.pos[i][3]}"></i>` : '') + (sp.layout && !sp.layout.nonum ? (i + 1) + ' · ' : '');
 
 // Ano–ne: kam se která karta kloní (y = ano, n = ne, m = nejasné). Pořadí: velká arkána 0–21, v barvách eso až král.
 const YN = { m: 'yymyymyyymymmnynnymyyy', w: 'ymyynymymnyyyy', c: 'yyymnymnyyyyyy', s: 'ymnmnmnnnnmmmm', p: 'ymymnymyyyymyy' };
@@ -551,6 +683,7 @@ function leanHTML(k, code) {
     <p class="small" style="margin:8px 0 0"><b>${esc(cardName(c))}</b>${k.rev ? ' (obrácená)' : ''} je karta o tomhle: ${esc(c.kw)}. ${l[2]}</p>
     <p class="small muted" style="margin:6px 0 0">Je to příklon, ne jistota. Rozhodnutí je na tobě.</p></div>`;
 }
+const optsLegend = (sp, x) => sp.opts && x.opts && x.opts.some(Boolean) ? `<p class="center small">A = <b>${esc(optName(sp, x, 0))}</b> · B = <b>${esc(optName(sp, x, 1))}</b></p>` : '';
 const whoRecent = () => [...new Set(S.journal.map(j => j.who).filter(Boolean))].slice(0, 5);
 
 // Osobní karty podle data narození (velká arkána; 22 = Blázen).
@@ -587,15 +720,19 @@ function readSetupHTML() {
     <input type="text" id="rwho" maxlength="40" autocomplete="off" placeholder="Nech prázdné, když vykládáš sobě" value="${esc(R.who)}">
     ${rec.length ? `<div class="chips" style="margin-top:6px">${rec.map(w => `<button class="chip${R.who === w ? ' on' : ''}" data-a="rWho" data-w="${esc(w)}">${esc(w)}</button>`).join('')}</div>` : ''}
     <h2 style="margin-top:18px">2. Vyber rozložení</h2>
-    ${Object.keys(SPREADS).filter(k => !SPREADS[k].hidden).map(sp).join('')}
+    ${SPREAD_GROUPS.map((g, gi) => `<h3 class="sgroup">${g}</h3>${Object.keys(SPREADS).filter(k => !SPREADS[k].hidden && SPREADS[k].group === gi).map(sp).join('')}`).join('')}
+    <h2 style="margin-top:18px">Vybráno: ${esc(cur.name)}</h2>
     ${cur.hint ? `<div class="fb mid small">💡 ${esc(cur.hint)}</div>` : ''}
+    ${cur.moon ? `<div class="fb mid small">${moonLine(cur)}</div>` : ''}
+    ${cur.opts ? cur.opts.map((o, i) => `<label class="f" for="ropt${i}">${o} <span class="small muted">(nepovinné)</span></label><input type="text" id="ropt${i}" maxlength="30" autocomplete="off" placeholder="${esc(cur.optAsk[i])}" value="${esc(R.opts[i])}">`).join('') : ''}
+    <p class="small muted">${karet(cur.pos.length)} · ${esc(cur.level)}</p>
     <h2 style="margin-top:18px">3. Jak vytáhneme karty?</h2>
     <button class="switch${R.manual ? ' on' : ''}" data-a="rManual" role="switch" aria-checked="${R.manual}"><i></i><span><b>Mám vlastní karty</b><br><span class="small muted">Zamíchám si svoji sadu a vytažené karty sem zadám.</span></span></button>
     <button class="switch${R.rev ? ' on' : ''}" data-a="rRev" role="switch" aria-checked="${R.rev}"><i></i><span><b>Obrácené karty</b><br><span class="small muted">Karty mohou vyjít i vzhůru nohama.</span></span></button>
     <div class="gap"></div><button class="btn block" data-a="rGo">${R.manual ? 'Zadat karty' : '🔮 Zamíchat a vyložit'}</button>`;
 }
 function readTips() {
-  const sp = SPREADS[R.spread], pos = spreadPos(R.spread, R.start), cs = R.cards.map(k => BY_ID[k.id]), n = cs.length, tips = [];
+  const sp = SPREADS[R.spread], pos = spreadPos(R.spread, R), cs = R.cards.map(k => BY_ID[k.id]), n = cs.length, tips = [];
   const maj = cs.filter(c => c.major).length;
   if (n === 1) {
     const c = cs[0];
@@ -606,13 +743,34 @@ function readTips() {
     return tips;
   }
   // Návod pro konkrétní rozložení: v jakém pořadí a po jakých skupinách číst.
-  (sp.guide || []).forEach(g => tips.push(g.replace(/\{p(\d+)\}/g, (m, i) => esc(pos[i][2] || pos[i][0])).replace(/\{(\d+)\}/g, (m, i) => `<b>${esc(cardName(cs[i]))}</b>${R.cards[i].rev ? ' (obrácená)' : ''}`)));
+  (sp.guide || []).forEach(g => tips.push(g.replace(/\{([AB])\}/g, (m, a) => esc(optName(sp, R, a === 'A' ? 0 : 1))).replace(/\{p(\d+)\}/g, (m, i) => esc(pos[i][2] || pos[i][0])).replace(/\{(\d+)\}/g, (m, i) => `<b>${esc(cardName(cs[i]))}</b>${R.cards[i].rev ? ' (obrácená)' : ''}`)));
   // Čeho si všimnout v celku – funguje pro libovolný počet karet.
   const majNames = cs.filter(c => c.major).map(c => esc(cardName(c))).join(', ');
   if (maj === n) tips.push('<b>Samá velká arkána</b> – jde o zásadní životní období. Ber výklad vážně.');
   else if (n >= 5 && maj * 2 >= n) tips.push(`<b>${maj}× velká arkána z ${n} karet</b> (${majNames}) – to je hodně. Jde o důležité období, ve kterém se rozhoduje o velkých věcech.`);
   else if (maj) tips.push(`<b>${maj}× velká arkána</b> (${majNames}) – tam je jádro výkladu, tyhle karty mají největší váhu.`);
   else tips.push('<b>Žádná velká arkána</b> – jde o běžné, každodenní věci, které máš ve svých rukou.');
+  if (sp.groups) {
+    // Porovnání skupin pozic (dvě možnosti): kde je víc velké arkány a jaká barva v které převažuje.
+    const gm = sp.groups.map(g => g.filter(i => cs[i].major).length);
+    if (gm[0] !== gm[1]) { const w = gm[0] > gm[1] ? 0 : 1; tips.push(`<b>Víc velké arkány má ${esc(optName(sp, R, w))}</b> (${gm[w]}× proti ${gm[1 - w]}×) – tahle cesta je pro tebe zásadnější a víc by ti změnila život. Neznamená to, že je lepší.`); }
+    sp.groups.forEach((g, gi) => SUITS.forEach(su => { if (g.filter(i => cs[i].suit === su.id).length >= 2) tips.push(`<b>${esc(optName(sp, R, gi))}:</b> převažují ${esc(suitName(su.id).toLowerCase())} – tahle cesta se točí hlavně kolem: ${su.theme}.`); }));
+  }
+  if (sp.fit) sp.fit.forEach((f, i) => {
+    const c = cs[i], p = esc(pos[i][0]);
+    if (c.major) tips.push(`<b>${p}: velká arkána</b> (${esc(cardName(c))}) – tady je teď tvoje těžiště, tahle oblast je nejdůležitější.`);
+    else if (c.suit === f) tips.push(`<b>${p}: ${esc(suitName(c.suit).toLowerCase())}</b> – tahle barva sem patří, oblast je „ve svém živlu“. Čti kartu přímo.`);
+    else tips.push(`<b>${p}: ${esc(suitName(c.suit).toLowerCase())}</b> – do této oblasti teď vstupuje: ${suitOf(c.suit).theme}.`);
+  });
+  if (sp.begin) {
+    const go = cs.filter(c => c.id === 'm00' || c.id === 'm01' || (!c.major && (c.num === 1 || c.num === 11))), end = cs.filter(c => c.id === 'm21' || (!c.major && c.num === 10));
+    if (go.length) tips.push(`<b>Karty začátku</b> (${go.map(c => esc(cardName(c))).join(', ')}) – esa, páže, Blázen a Mág potvrzují, že je na nový začátek správný čas.`);
+    if (end.length) tips.push(`<b>Karty dokončení</b> (${end.map(c => esc(cardName(c))).join(', ')}) – desítky a Svět říkají, že je nejdřív potřeba něco dotáhnout nebo uzavřít.`);
+  }
+  if (sp.days) {
+    const dd = cs.map((c, i) => c.major ? esc(pos[i][0].toLowerCase()) : '').filter(Boolean);
+    if (dd.length && dd.length < n) tips.push(`<b>Důležité dny týdne:</b> ${dd.join(', ')} – na ty dny vyšla velká arkána, bude se dít něco podstatnějšího než obvykle.`);
+  }
   if (sp.months) {
     // Kde se v roce kupí velká arkána (po čtvrtletích).
     const q = [0, 1, 2, 3].map(x => cs.slice(sp.months + x * 3, sp.months + x * 3 + 3).filter(c => c.major).length), top = Math.max(...q), at = q.indexOf(top);
@@ -642,16 +800,16 @@ function readTips() {
 // Nakreslí rozložení. pos = pozice ze spreadPos(), inner(i) = karta na pozici i, under(i) = text pod kartou (jen u malých rozložení v řadě).
 function spreadHTML(sp, pos, inner, under) {
   const lay = sp.layout;
-  const lbl = (i, cls = '') => `<div class="lbl${cls}">${lay && !lay.nonum ? `<span class="n">${i + 1}</span>` : ''}${esc(pos[i][2] || pos[i][0])}</div>`;
+  const lbl = (i, cls = '') => `<div class="lbl${cls}">${lay && !lay.nonum ? `<span class="n"${pos[i][3] ? ` style="background:${pos[i][3]}"` : ''}>${i + 1}</span>` : ''}${esc(pos[i][2] || pos[i][0])}</div>`;
   if (!lay) return `<div class="spread${pos.length === 1 ? ' one' : ''}">${pos.map((p, i) => `<div class="pos">${lbl(i)}${inner(i)}${under(i)}</div>`).join('')}</div>`;
-  return `<div class="spread grid" style="grid-template-columns:repeat(${lay.cols},1fr);max-width:${lay.cols * 104}px">${lay.at.map((a, i) => {
+  return `<div class="spread grid" style="grid-template-columns:repeat(${lay.cols},1fr);max-width:${lay.max || lay.cols * 104}px">${lay.at.map((a, i) => {
     if (!Array.isArray(a)) return '';
     const o = lay.at.findIndex(x => !Array.isArray(x) && x.over === i), w = a[3] || 1;
     return `<div class="pos${o < 0 ? '' : ' has-over'}" style="grid-column:${a[0]}${w > 1 ? ` / span ${w};width:calc((100% - ${(w - 1) * 8}px) / ${w});justify-self:center` : ''};grid-row:${a[1]} / span ${a[2] || 1}">${lbl(i)}<div class="stack">${inner(i)}${o < 0 ? '' : `<div class="over">${inner(o)}</div>`}</div>${o < 0 ? '' : lbl(o, ' under')}</div>`;
   }).join('')}</div>`;
 }
 function readHTML() {
-  const sp = SPREADS[R.spread], pos = spreadPos(R.spread, R.start), all = R.cards.every(k => k && k.id && k.open);
+  const sp = SPREADS[R.spread], pos = spreadPos(R.spread, R), all = R.cards.every(k => k && k.id && k.open);
   const inner = i => {
     const k = R.cards[i], p = pos[i];
     if (R.manual && !(k && k.id)) return `<button class="pick" data-a="rPick" data-i="${i}" aria-label="Vybrat kartu: ${esc(p[0])}">＋</button>`;
@@ -670,7 +828,9 @@ function readHTML() {
   const k0 = R.cards[0];
   return `${R.who ? `<p class="center small muted" style="margin-bottom:0">Výklad pro: <b>${esc(R.who)}</b></p>` : ''}
     ${R.question ? `<p class="center"><span class="muted small">Otázka</span><br><b>${esc(R.question)}</b></p>` : ''}
+    ${optsLegend(sp, R)}
     ${spreadHTML(sp, pos, inner, under)}
+    ${sp.bday && !R.who && S.birth ? (() => { const c = majorNo(birthCards(S.birth).yr); return `<p class="center small muted">Tvoje karta roku ${new Date().getFullYear()} je <button data-a="card" data-id="${c.id}" style="color:var(--gold);font-weight:700;text-decoration:underline">${esc(cardName(c))}</button> – porovnej ji s tématem roku.</p>`; })() : ''}
     ${all ? '' : `<p class="center muted">${R.manual ? 'Klepni na ＋ a vyber kartu, kterou sis vytáhla.' : (sp.layout && !sp.layout.nonum ? 'Klepni na kartu a otoč ji. Ber to pomalu, jednu po druhé – nejlépe podle čísel.' : 'Klepni na kartu a otoč ji. Ber to pomalu, jednu po druhé.')}</p>`}
     ${sp.lean && k0 && k0.id && k0.open ? leanHTML(k0, leanOf(k0)) : ''}
     ${details}
@@ -681,15 +841,16 @@ function readHTML() {
 function drawCards(n, useRev) { return shuffle(CARDS).slice(0, n).map(c => ({ id: c.id, rev: useRev && Math.random() < .3, open: false })); }
 function pickerHTML() {
   const used = R.cards.filter((k, i) => k && k.id && i !== pickSlot).map(k => k.id);
-  return `<p class="muted small">Vyber kartu pro pozici <b>${numOf(SPREADS[R.spread], pickSlot)}${esc(spreadPos(R.spread, R.start)[pickSlot][0])}</b>.</p>
+  return `<p class="muted small">Vyber kartu pro pozici <b>${numOf(SPREADS[R.spread], pickSlot)}${esc(spreadPos(R.spread, R)[pickSlot][0])}</b>.</p>
     <div class="chips">${GROUPS.map(g => `<button class="chip${pickFilter === g ? ' on' : ''}" data-a="pFilter" data-g="${g}">${esc(groupLabel(g))}</button>`).join('')}</div>
     <div class="grid">${gridItems(groupCards(pickFilter).filter(c => !used.includes(c.id)), 'pChoose')}</div>`;
 }
 
 // ---------- Deník ----------
 function journalHTML(j) {
-  const sp = SPREADS[j.spread], pos = spreadPos(j.spread, j.start);
+  const sp = SPREADS[j.spread], pos = spreadPos(j.spread, j);
   return `<p class="muted small center">${niceDate(j.ts)} · ${esc(sp.name)}${j.who ? ` · pro: <b>${esc(j.who)}</b>` : ''}</p><h1 class="center">${esc(j.question || 'Bez otázky')}</h1>
+    ${optsLegend(sp, j)}
     ${spreadHTML(sp, pos, i => { const k = j.cards[i]; return `<button data-a="card" data-id="${k.id}" data-rev="${k.rev ? 1 : ''}" style="width:100%;display:block" aria-label="${esc(pos[i][0] + ': ' + cardName(BY_ID[k.id]))}">${cardEl(BY_ID[k.id], { rev: k.rev })}</button>`; },
       i => { const k = j.cards[i]; return `<div style="margin-top:6px"><b>${esc(cardName(BY_ID[k.id]))}</b>${k.rev ? '<br><span class="tag">obrácená</span>' : ''}</div>`; })}
     ${sp.lean ? leanHTML(j.cards[0], j.lean) : ''}
@@ -702,7 +863,8 @@ function journalHTML(j) {
 function addJournal(spread, question, cards, notes, extra = {}) {
   const j = { id: 'j' + Date.now().toString(36) + rnd(1000), ts: Date.now(), spread, question: question.trim().slice(0, 300), cards: cards.map(k => ({ id: k.id, rev: !!k.rev })), notes: notes.trim().slice(0, 5000) };
   if (extra.who) j.who = extra.who.trim().slice(0, 40);
-  if (SPREADS[spread].months) j.start = extra.start || ym();
+  if (SPREADS[spread].months || SPREADS[spread].days) j.start = extra.start || startOf(spread);
+  if (SPREADS[spread].opts && extra.opts && extra.opts.some(Boolean)) j.opts = [0, 1].map(i => String(extra.opts[i] || '').trim().slice(0, 30));
   if (SPREADS[spread].lean) j.lean = extra.lean || leanOf(j.cards[0]);
   S.journal.unshift(j); markActive(); save();
   return j;
@@ -755,14 +917,14 @@ const A = {
   qnext() { Q.i++; Q.answered = null; if (Q.i >= Q.qs.length) quizFinish(); else setSheet(quizHTML()); },
   quizAgain() { const pool = groupCards(quizScope); const cards = shuffle(pickWeighted(pool, Math.min(10, pool.length))); Q = { i: 0, score: 0, miss: [], answered: null, qs: cards.map(c => ({ c, type: ['img', 'mean', 'find'][rnd(3)], opts: shuffle([c].concat(distractors(c))) })) }; setSheet(quizHTML()); },
 
-  readNew() { R = { spread: 'one', question: '', who: '', start: ym(), rev: S.rev, manual: false, cards: [], notes: '', step: 'setup' }; openSheet('Nový výklad', readSetupHTML(), () => { if (sheets.length === 0) R = null; }); },
-  rKeep() { const q = $('#rq'), w = $('#rwho'); if (q) R.question = q.value; if (w) R.who = w.value; },
+  readNew() { R = { spread: 'one', question: '', who: '', start: '', opts: ['', ''], rev: S.rev, manual: false, cards: [], notes: '', step: 'setup' }; openSheet('Nový výklad', readSetupHTML(), () => { if (sheets.length === 0) R = null; }); },
+  rKeep() { const q = $('#rq'), w = $('#rwho'); if (q) R.question = q.value; if (w) R.who = w.value; [0, 1].forEach(i => { const o = $('#ropt' + i); if (o) R.opts[i] = o.value.trim().slice(0, 30); }); },
   rWho(el) { A.rKeep(); R.who = R.who === el.dataset.w ? '' : el.dataset.w; keepScroll(readSetupHTML); },
   rSpread(el) { A.rKeep(); R.spread = el.dataset.k; keepScroll(readSetupHTML); },
   rManual() { A.rKeep(); R.manual = !R.manual; keepScroll(readSetupHTML); },
   rRev() { A.rKeep(); R.rev = !R.rev; keepScroll(readSetupHTML); },
   rGo() {
-    A.rKeep(); R.question = R.question.trim(); R.who = R.who.trim().slice(0, 40); R.start = ym();
+    A.rKeep(); R.question = R.question.trim(); R.who = R.who.trim().slice(0, 40); R.start = startOf(R.spread);
     const n = SPREADS[R.spread].pos.length;
     R.cards = R.manual ? Array.from({ length: n }, () => null) : drawCards(n, R.rev);
     R.step = 'read'; setSheet(readHTML(), SPREADS[R.spread].name);
@@ -781,7 +943,7 @@ const A = {
   rTurn(el) { A.rNotes(); const k = R.cards[+el.dataset.i]; k.rev = !k.rev; keepScroll(readHTML); },
   rSave() {
     A.rNotes();
-    addJournal(R.spread, R.question, R.cards, R.notes, { who: R.who, start: R.start });
+    addJournal(R.spread, R.question, R.cards, R.notes, { who: R.who, start: R.start, opts: R.opts });
     R = null; tab = 'read'; closeSheet();
     setTimeout(() => { toast('Uloženo do deníku 📔'); confetti(); checkBadges(); }, 80);
   },
@@ -839,7 +1001,8 @@ document.addEventListener('change', e => {
   }
 });
 
-const validBirth = v => { if (!/^\d{4}-\d\d-\d\d$/.test(v) || v < '1900-01-01' || v > dstr()) return false; const [y, m, d] = v.split('-').map(Number), x = new Date(y, m - 1, d); return x.getMonth() === m - 1 && x.getDate() === d; };
+const validBirth = v => validDay(v) && v >= '1900-01-01' && v <= dstr();
+const validDay = v => { if (!/^\d{4}-\d\d-\d\d$/.test(v)) return false; const [y, m, d] = v.split('-').map(Number), x = new Date(y, m - 1, d); return x.getMonth() === m - 1 && x.getDate() === d; };
 // Pojistka: po obnovení ze zálohy nebo poškození dat vyřadí záznamy, které by aplikaci shodily.
 function sanitize() {
   const obj = x => x && typeof x === 'object' && !Array.isArray(x);
@@ -851,6 +1014,8 @@ function sanitize() {
       const sp = SPREADS[j.spread], who = String(j.who || '').trim().slice(0, 40);
       if (who) o.who = who;
       if (sp.months) o.start = /^\d{4}-(0[1-9]|1[0-2])$/.test(j.start) ? j.start : ym(new Date(o.ts));
+      if (sp.days) o.start = validDay(j.start) ? j.start : dstr(new Date(o.ts));
+      if (sp.opts && Array.isArray(j.opts) && j.opts.some(Boolean)) o.opts = [0, 1].map(i => String(j.opts[i] || '').trim().slice(0, 30));
       if (sp.lean) o.lean = LEAN[j.lean] ? j.lean : leanOf(o.cards[0]);
       return o;
     });
